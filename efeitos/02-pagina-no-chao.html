@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Página no chão · Órbita</title>
+<meta name="description" content="A página tomba para trás e você sobrevoa o texto como se fosse um terreno.">
+<link rel="icon" href="../assets/icone.svg">
+<link rel="stylesheet" href="../css/base.css">
+<style>
+:root{--fundo:var(--preto)}
+body{height:900vh}
+.mundo{position:fixed;inset:0;overflow:hidden;perspective:90vh;perspective-origin:50% 38%}
+.folha{position:absolute;left:0;bottom:0;width:100%;display:flex;flex-direction:column-reverse;transform-style:preserve-3d;transform-origin:50% 100%;background:#10131a;outline:2px solid #ffffff59;background-image:linear-gradient(#ffffff24 2px,transparent 2px),linear-gradient(90deg,#ffffff24 2px,transparent 2px);background-size:12.5vw 12.5vw;background-position:50% 100%}
+.folha section{height:100vh;padding:9vh 8vw 14vh;display:grid;align-content:end;gap:3vh;transform-style:preserve-3d;position:relative}
+.folha h1,.folha h2{font-size:min(11vw,17vh);font-stretch:150%;font-weight:900}
+.folha p{font-size:clamp(1.3rem,3.2vw,3rem);line-height:1.25;max-width:24ch;font-weight:500}
+.de-pe{position:absolute;bottom:34vh;right:9vw;width:min(38vw,62vh);transform-origin:50% 100%}
+section:nth-child(odd) .de-pe{right:auto;left:7vw}
+section:nth-child(odd):not(:first-child):not(:last-child){justify-items:end;text-align:right}
+.urano{aspect-ratio:1;border-radius:50%;background:radial-gradient(circle at 38% 32%,#f1fffd,#b9efec 40%,#4f9fae 75%,#1f4a66)}
+section:last-child{align-content:center}
+.neblina{position:fixed;inset:0;pointer-events:none;background:linear-gradient(#05060800 26%,#050608a0 31%,#05060800 42%);opacity:0}
+</style>
+</head>
+<body>
+<main class="mundo"><div class="folha">
+<section><h1>A página é o chão</h1><p>Role e ela tomba. Daqui em diante você voa por cima do texto, na rota da Voyager 2.</p></section>
+<section><img class="de-pe" src="../assets/img/r-jupiter.webp" alt="Júpiter"><h2>Júpiter</h2><p>Julho de 1979. A primeira parada.</p></section>
+<section><img class="de-pe" src="../assets/img/r-saturno.webp" alt="Saturno"><h2>Saturno</h2><p>Agosto de 1981. Os anéis vistos de perto.</p></section>
+<section><div class="de-pe urano" role="img" aria-label="Urano"></div><h2>Urano</h2><p>Janeiro de 1986. A única visita até hoje.</p></section>
+<section><img class="de-pe" src="../assets/img/r-netuno.webp" alt="Netuno"><h2>Netuno</h2><p>Agosto de 1989. O último planeta da viagem.</p></section>
+<section><h2>Pouso</h2><p>A página volta a ficar de pé e a leitura segue normal.</p></section>
+</div></main>
+<div class="neblina"></div>
+<script type="module">
+import { iniciar, quadro, rolagem, trecho, suave } from '../js/base.js'
+await iniciar()
+const folha = document.querySelector('.folha'), nebl = document.querySelector('.neblina'), pe = [...document.querySelectorAll('.de-pe')]
+const secoes = [...folha.children], r = rolagem(5)
+quadro(dt => {
+  const p = r.atualiza(dt)
+  const tomba = suave(trecho(p, 0, .13)) * (1 - suave(trecho(p, .88, .99)))
+  const a = tomba * 74, anda = suave(trecho(p, .05, .97)) * .35 + trecho(p, .05, .97) * .65
+  const y = anda * (folha.offsetHeight - innerHeight)
+  folha.style.transform = `translateZ(${-tomba * 6}vh) rotateZ(${Math.sin(p * 14) * 3 * tomba}deg) rotateX(${a}deg) translateY(${y}px)`
+  folha.style.transformOrigin = '50% 100%'
+  for (const e of pe) e.style.transform = `rotateX(${-a}deg)`
+  // O que já ficou para trás da câmera não precisa ser desenhado
+  secoes.forEach((s, i) => s.style.visibility = y > (i + 1.6) * innerHeight ? 'hidden' : 'visible')
+  nebl.style.opacity = tomba
+})
+</script>
+</body>
+</html>

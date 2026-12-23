@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Peso próprio · Órbita</title>
+<meta name="description" content="Cada planeta tem a sua massa. O cursor empurra, o clique muda a cor.">
+<link rel="icon" href="../assets/icone.svg">
+<link rel="stylesheet" href="../css/base.css">
+<style>
+:root{--fundo:var(--preto)}
+body{height:100svh;overflow:hidden}
+h1{position:fixed;inset:0 0 8vh;display:grid;place-content:center;text-align:center;font-size:clamp(2.6rem,9vw,8.5rem);font-stretch:150%;font-weight:900;pointer-events:none}
+.corpo{position:fixed;left:0;top:0;border:0;padding:0;background:none;border-radius:50%;will-change:transform;touch-action:none}
+.corpo svg{width:100%;height:100%;overflow:visible;transition:scale .5s cubic-bezier(.2,1.6,.4,1)}
+.corpo:active svg{scale:.86}
+.corpo path,.corpo circle,.corpo ellipse{transition:fill .35s,stroke .35s}
+</style>
+</head>
+<body>
+<h1>Cada um<br>tem seu peso</h1>
+<script src="../vendor/matter.min.js"></script>
+<script type="module">
+import { iniciar, quadro, ponteiro } from '../js/base.js'
+await iniciar()
+const { Engine, Bodies, Body, Composite } = Matter
+const cores = [['#c9ccd4','#8b909c'],['#b5573a','#7d3522'],['#d9c08f','#a08050'],['#3f62b5','#a9cfd6'],['#a9cfd6','#6f9da8'],['#eceef2','#a9b0bf'],['#5b616e','#8b909c']]
+// Tons de planetas de verdade: Lua, Marte, Saturno, Netuno, Urano, gelo e rocha
+const desenhos = [
+  '<circle r="50" fill="var(--a)"/><path d="M-48-14Q0 2 48-14A50 50 0 0 1 50 4Q0 20-50 4A50 50 0 0 1-48-14ZM-43 26Q0 40 43 26A50 50 0 0 1 32 38Q0 48-32 38Z" fill="var(--b)"/>',
+  '<circle r="50" fill="var(--a)"/><circle cx="-16" cy="-14" r="13" fill="var(--b)"/><circle cx="18" cy="8" r="8" fill="var(--b)"/><circle cx="-10" cy="24" r="6" fill="var(--b)"/><circle cx="20" cy="-24" r="5" fill="var(--b)"/>',
+  '<circle r="50" fill="var(--a)"/><path d="M0-50A50 50 0 0 1 0 50A64 64 0 0 0 0-50Z" fill="var(--b)"/>',
+  '<path d="M-66 20A72 18-17 0 1 66-20" fill="none" stroke="var(--b)" stroke-width="7"/><circle r="38" fill="var(--a)"/><path d="M-66 20A72 18-17 0 0 66-20" fill="none" stroke="var(--b)" stroke-width="7"/>',
+  '<circle r="50" fill="var(--a)"/><path d="M-50 0A50 50 0 0 1-20-46Q-4-30-18-16T-14 12T-34 36A50 50 0 0 1-50 0ZM14-10Q34-26 48-14A50 50 0 0 1 38 32Q22 34 20 14T14-10Z" fill="var(--b)"/>',
+]
+const motor = Engine.create({ gravity: { x: 0, y: 0 } })
+const base = Math.min(innerWidth, innerHeight * 1.3)
+const raios = [.13,.115,.1,.09,.08,.075,.07,.06,.055,.05,.05,.045,.04,.04,.035,.03,.03,.026,.026,.022,.022,.02,.02,.018]
+let semente = 7
+const acaso = () => (semente = (semente * 16807) % 2147483647) / 2147483647
+const postos = []
+// Sorteia 30 lugares e fica com o mais livre, para não amontoar
+const vaga = r => {
+  let melhor, folga = -Infinity
+  for (let i = 0; i < 30; i++) {
+    const x = r + acaso() * (innerWidth - 2 * r), y = r + acaso() * (innerHeight - 2 * r)
+    const f = Math.min(...postos.map(p => Math.hypot(p.x - x, p.y - y) - p.r - r), 1e4)
+    if (f > folga) { folga = f; melhor = { x, y, r } }
+  }
+  postos.push(melhor); return melhor
+}
+const corpos = raios.map((k, i) => {
+  const r = Math.max(14, k * base), { x, y } = vaga(r)
+  const b = Bodies.circle(x, y, r, { frictionAir: .035, restitution: .75, friction: .02, density: .0006 + acaso() * .004 })
+  const el = document.createElement('button')
+  let cor = Math.floor(acaso() * cores.length)
+  const pinta = () => { const [a, c] = cores[cor % cores.length]; el.style.setProperty('--a', a); el.style.setProperty('--b', c) }
+  el.className = 'corpo'
+  el.style.width = el.style.height = r * 2 + 'px'
+  el.setAttribute('aria-label', `Mudar a cor do planeta ${i + 1}`)
+  el.innerHTML = `<svg viewBox="-50 -50 100 100" aria-hidden="true">${desenhos[i % desenhos.length]}</svg>`
+  el.onclick = () => { cor++; pinta(); Body.setAngularVelocity(b, (acaso() - .5) * .5) }
+  pinta()
+  document.body.insertBefore(el, i % 3 ? null : document.querySelector('h1'))
+  Composite.add(motor.world, b)
+  return { b, el, r, x: x / innerWidth, y: y / innerHeight }
+})
+const mao = Bodies.circle(-500, -500, Math.max(34, base * .05), { isStatic: true, restitution: .6 })
+Composite.add(motor.world, mao)
+const p = ponteiro({ espera: 3, passeio: t => [.5 + .4 * Math.sin(t * 1.3), .5 + .36 * Math.sin(t * 1.9 + 1)] })
+quadro(dt => {
+  p.atualiza(dt)
+  const x = p.x * innerWidth, y = p.y * innerHeight
+  const v = { x: Math.max(-45, Math.min(45, x - mao.position.x)), y: Math.max(-45, Math.min(45, y - mao.position.y)) }
+  Body.setPosition(mao, { x, y }); Body.setVelocity(mao, v)
+  for (const { b, x, y } of corpos) {
+    // Cada planeta tenta voltar devagar para o lugar de origem
+    Body.applyForce(b, b.position, { x: (x * innerWidth - b.position.x) * b.mass * 2.2e-6, y: (y * innerHeight - b.position.y) * b.mass * 2.2e-6 })
+  }
+  for (let i = 0; i < 3; i++) Engine.update(motor, dt * 1000 / 3)
+  for (const { b, el, r } of corpos) el.style.transform = `translate(${b.position.x - r}px,${b.position.y - r}px) rotate(${b.angle}rad)`
+})
+</script>
+</body>
+</html>

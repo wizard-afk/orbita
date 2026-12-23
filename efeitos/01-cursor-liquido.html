@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Cursor líquido · Órbita</title>
+<meta name="description" content="O cursor vira líquido e abre uma segunda imagem por trás da primeira.">
+<link rel="icon" href="../assets/icone.svg">
+<link rel="stylesheet" href="../css/base.css">
+<style>
+body{height:100svh;overflow:hidden}
+.palco{touch-action:none}
+.texto{position:fixed;left:5vw;top:6vh;display:grid;gap:16px;pointer-events:none;text-shadow:0 1px 24px #050608b0}
+h1{font-size:clamp(2.4rem,6.5vw,6rem);font-stretch:140%;max-width:9ch}
+.texto p{font-size:clamp(1.05rem,1.4vw,1.3rem);max-width:34ch;font-weight:500}
+.sombra{position:fixed;inset:0;pointer-events:none;background:radial-gradient(ellipse at 0 0,#050608c0,#05060800 55%)}
+</style>
+</head>
+<body>
+<canvas class="palco" aria-label="Pilares da Criação em luz visível. Sob o cursor aparece a versão em infravermelho."></canvas>
+<div class="sombra"></div>
+<div class="texto"><h1>Pilares da Criação</h1><p>O que o olho vê. Passe o cursor para ver em infravermelho, com as estrelas escondidas atrás da poeira.</p></div>
+<script type="module">
+import { iniciar, quadro, ponteiro, segue } from '../js/base.js'
+import { T, cena3d, textura } from '../js/tres.js'
+await iniciar()
+const [visivel, infra] = await Promise.all([textura('pilares-visivel'), textura('pilares-infra')])
+const { r, camera } = cena3d({ dpr: 1.5 })
+const tela = { value: new T.Vector2() }
+const alvo = () => new T.WebGLRenderTarget(4, 4, { type: T.HalfFloatType, depthBuffer: false })
+let a = alvo(), b = alvo()
+const ajusta = () => { const l = innerWidth, h = innerHeight, k = 420 / Math.max(l, h); tela.value.set(l, h); a.setSize(l * k, h * k); b.setSize(l * k, h * k) }
+ajusta(); addEventListener('resize', ajusta)
+const vertex = 'varying vec2 v;void main(){v=uv;gl_Position=vec4(position.xy,0.,1.);}'
+const fluido = new T.ShaderMaterial({
+  vertexShader: vertex, depthTest: false,
+  uniforms: { antes: { value: null }, tela, p: { value: new T.Vector2(.5, .5) }, q: { value: new T.Vector2(.5, .5) }, dt: { value: 0 }, t: { value: 0 }, raio: { value: .085 } },
+  fragmentShader: `varying vec2 v;uniform sampler2D antes;uniform vec2 tela,p,q;uniform float dt,t,raio;
+  float seg(vec2 x,vec2 a,vec2 b){vec2 d=b-a;return length(x-a-d*clamp(dot(x-a,d)/max(dot(d,d),1e-6),0.,1.));}
+  void main(){
+    vec2 k=vec2(tela.x/tela.y,1.);vec2 x=v*k;
+    // Ondulação lenta que carrega o líquido
+    vec2 f=vec2(sin(x.y*13.+t*1.1)+sin(x.y*7.-t*.7+x.x*5.),cos(x.x*12.-t*.9)+sin(x.x*6.+t*.8+x.y*4.));
+    vec2 puxa=(p-q)*exp(-pow(distance(x,p*k)/(raio*1.7),2.))*.55;
+    vec2 s=v-f*.0011-puxa;vec2 e=1.6/vec2(textureSize(antes,0));
+    float m=texture2D(antes,s).r*.4+(texture2D(antes,s+vec2(e.x,0.)).r+texture2D(antes,s-vec2(e.x,0.)).r+texture2D(antes,s+vec2(0.,e.y)).r+texture2D(antes,s-vec2(0.,e.y)).r)*.15;
+    m*=exp(-dt*.75);
+    float d=seg(x,q*k,p*k);
+    m=max(m,1.15*exp(-pow(d/raio,2.)*1.3));
+    gl_FragColor=vec4(m,0.,0.,1.);}`,
+})
+const mostra = new T.ShaderMaterial({
+  vertexShader: vertex, depthTest: false,
+  uniforms: { m: { value: null }, a: { value: visivel }, b: { value: infra }, tela, img: { value: visivel.image.width / visivel.image.height } },
+  fragmentShader: `varying vec2 v;uniform sampler2D m,a,b;uniform vec2 tela;uniform float img;
+  vec2 cobre(vec2 u){float k=tela.x/tela.y;return k>img?vec2(u.x,(u.y-.5)*img/k+.58):vec2((u.x-.5)*k/img+.45,u.y);}
+  void main(){
+    vec2 e=1.5/vec2(textureSize(m,0));float c=texture2D(m,v).r;
+    vec2 n=vec2(texture2D(m,v+vec2(e.x,0.)).r-texture2D(m,v-vec2(e.x,0.)).r,texture2D(m,v+vec2(0.,e.y)).r-texture2D(m,v-vec2(0.,e.y)).r);
+    float dentro=smoothstep(.36,.38,c),borda=dentro*(1.-smoothstep(.38,.72,c));
+    vec3 x=texture2D(a,cobre(v)).rgb,y=texture2D(b,cobre(v-n*.28*borda)).rgb;
+    y=y*1.25+borda*pow(max(0.,dot(normalize(vec3(-n*9.,.35)),normalize(vec3(-.5,.75,.45)))),14.)*.8;
+    x*=1.-.35*smoothstep(.2,.36,c)*(1.-dentro);
+    gl_FragColor=vec4(mix(x,y,dentro),1.);
+    #include <colorspace_fragment>
+  }`,
+})
+const quad = new T.Mesh(new T.PlaneGeometry(2, 2), fluido), cena = new T.Scene(); quad.frustumCulled = false; cena.add(quad)
+const p = ponteiro({ espera: 2 })
+quadro((dt, t) => {
+  p.atualiza(dt)
+  const u = fluido.uniforms
+  u.q.value.copy(u.p.value)
+  u.p.value.set(segue(u.p.value.x, p.x, 16, dt), segue(u.p.value.y, 1 - p.y, 16, dt))
+  u.dt.value = dt; u.t.value = t; u.antes.value = a.texture
+  u.raio.value = innerWidth < innerHeight ? .075 : .115
+  quad.material = fluido; r.setRenderTarget(b); r.render(cena, camera)
+  ;[a, b] = [b, a]
+  mostra.uniforms.m.value = a.texture
+  quad.material = mostra; r.setRenderTarget(null); r.render(cena, camera)
+})
+</script>
+</body>
+</html>

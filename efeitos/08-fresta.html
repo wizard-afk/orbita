@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Fresta · Órbita</title>
+<meta name="description" content="A página começa atrás de uma linha fina, que abre até ocupar a tela.">
+<link rel="icon" href="../assets/icone.svg">
+<link rel="stylesheet" href="../css/base.css">
+<style>
+:root{--fundo:var(--preto)}
+.cena{height:260vh;position:relative}
+.cena:first-of-type{height:140vh}
+.preso{position:sticky;top:0;height:100vh;overflow:hidden}
+.atras{position:absolute;inset:0;display:grid;place-content:center;text-align:center;padding:0 6vw 0}
+.atras span{font:900 clamp(2.4rem,8vw,7rem)/.95 var(--titulo);font-stretch:150%;letter-spacing:-.03em}
+.quadro{position:absolute;inset:0;clip-path:inset(49.85% 50%);color:var(--estrela)}
+.quadro img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.quadro div{position:absolute;left:6vw;bottom:max(110px,15vh);right:6vw;display:grid;gap:16px}
+.quadro h1,.quadro h2{font-size:clamp(2.6rem,7vw,6rem)}
+.quadro p{font-size:clamp(1.05rem,1.5vw,1.3rem);max-width:44ch}
+.sombra::after{content:"";position:absolute;inset:0;background:linear-gradient(transparent 40%,#050608e0)}
+.sombra div{z-index:1}
+.repete{justify-self:start;border:0;border-radius:12px;padding:13px 20px;background:var(--estrela);color:var(--preto);font-weight:700;transition:background .25s}
+.repete:hover{background:#fff}
+.abre1{animation:linha .9s cubic-bezier(.7,0,.2,1) .35s both,abre 1.7s cubic-bezier(.8,0,.1,1) 1.35s forwards}
+.abre1 img{animation:recua 2.6s cubic-bezier(.2,.8,.2,1) 1.35s both}
+@keyframes linha{from{clip-path:inset(49.85% 50%)}to{clip-path:inset(49.85% 8%)}}
+@keyframes abre{from{clip-path:inset(49.85% 8%)}to{clip-path:inset(0% 0%)}}
+@keyframes recua{from{scale:1.35}to{scale:1}}
+</style>
+</head>
+<body>
+<main>
+<section class="cena"><div class="preso"><div class="atras"><span>Uma linha.</span><span>Um universo.</span></div>
+<div class="quadro sombra" id="um"><img src="../assets/img/carina.webp" alt="Penhascos Cósmicos da Nebulosa Carina, vistos pelo telescópio James Webb"><div><h1>Tudo começa numa fresta</h1><p>A Nebulosa Carina, fotografada pelo James Webb. Continue rolando: as próximas frestas abrem com você.</p><button class="repete">Abrir de novo</button></div></div></div></section>
+<section class="cena dois"><div class="preso"><div class="atras"><span>De pé também abre</span></div>
+<div class="quadro sombra" id="dois"><img src="../assets/img/mccandless.webp" alt="Astronauta Bruce McCandless flutuando solto acima da Terra"><div><h2>Sem cabo nenhum</h2><p>Bruce McCandless, em fevereiro de 1984, no primeiro passeio espacial sem ligação com a nave.</p></div></div></div></section>
+<section class="cena tres"><div class="preso"><div class="atras"><span>E na diagonal</span></div>
+<div class="quadro sombra" id="tres"><img src="../assets/img/aurora.webp" alt="Aurora verde vista da Estação Espacial Internacional"><div><h2>Aurora vista de cima</h2><p>Registrada pela tripulação da Expedição 30 da Estação Espacial Internacional.</p></div></div></div></section>
+</main>
+<script type="module">
+import { iniciar, quadro, segue, trecho, suave, mistura } from '../js/base.js'
+await iniciar()
+const um = document.querySelector('#um'), dois = document.querySelector('#dois'), tres = document.querySelector('#tres')
+const abre = () => { um.classList.remove('abre1'); void um.offsetWidth; um.classList.add('abre1') }
+document.querySelector('.repete').onclick = abre
+abre()
+const estado = new Map([[dois, 0], [tres, 0]])
+quadro(dt => {
+  for (const [el, antes] of estado) {
+    const s = el.closest('.cena'), r = s.getBoundingClientRect()
+    const p = segue(antes, trecho(-r.top, -innerHeight * .35, r.height - innerHeight * 1.35), 8, dt)
+    estado.set(el, p)
+    const linha = suave(trecho(p, 0, .35)), t = suave(trecho(p, .35, 1))
+    if (el === dois) el.style.clipPath = `inset(${mistura(50, 8, linha) * (1 - t)}% ${mistura(49.9, 0, t)}%)`
+    else {
+      // Faixa diagonal: quatro pontos que se afastam da linha central
+      const e = mistura(.12, 105, t), c = mistura(50, -10, linha) * (1 - t) - 60 * t, k = 34
+      const y = x => 50 + (50 - x) * k / 50
+      const a = c, b = 100 - c
+      el.style.clipPath = `polygon(${a}% ${y(a) - e}%,${b}% ${y(b) - e}%,${b}% ${y(b) + e}%,${a}% ${y(a) + e}%)`
+    }
+    el.firstElementChild.style.scale = mistura(1.35, 1, t)
+  }
+})
+</script>
+</body>
+</html>

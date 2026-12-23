@@ -1,0 +1,23 @@
+// Lista única usada pela galeria e pela barra de navegação.
+export const efeitos = [
+  ['01-cursor-liquido','Cursor líquido','Passe o cursor pela imagem','O cursor vira líquido e abre uma segunda imagem por trás da primeira.'],
+  ['02-pagina-no-chao','Página no chão','Role para baixo','A página tomba para trás e você sobrevoa o texto como se fosse um terreno.'],
+  ['03-peso-proprio','Peso próprio','Empurre e clique nos planetas','Cada planeta tem a sua massa. O cursor empurra, o clique muda a cor.'],
+  ['04-astronauta-em-pontos','Astronauta em pontos','Passe o cursor e clique','Um modelo 3D feito de 150 mil partículas que fogem do cursor.'],
+  ['05-genio','Gênio','Role rápido e pare','Os cards se espremem como uma janela do Mac sendo minimizada.'],
+  ['06-lata-que-gira','Lata que gira','Role para girar','A rolagem gira a lata em 3D e troca o rótulo a cada meia volta.'],
+  ['07-hiperespaco','Hiperespaço','Role para acelerar','Um túnel com imagens e textos esticados pelas paredes.'],
+  ['08-fresta','Fresta','Veja abrir e continue rolando','A página começa atrás de uma linha fina, que abre até ocupar a tela.'],
+  ['09-cilindro','Cilindro','Arraste para os lados','Um carrossel dobrado em volta de um cilindro gigante e inclinado.'],
+  ['10-cursores-construtores','Cursores construtores','Role para construir','Vários cursores montam a página do zero enquanto você rola.'],
+  ['11-foto-em-pontos','Foto em pontos','Passe o cursor pela foto','Uma foto feita de mais de 90 mil pontos que se espalham e voltam.'],
+  ['12-planta-revelada','Planta revelada','Apague a planta com o cursor','O cursor apaga o desenho técnico e mostra a casa pronta.'],
+  ['13-pagina-com-gravidade','Página com gravidade','Clique na página e arraste os pedaços','Um clique derruba a página inteira. Depois, é só jogar os pedaços.'],
+  ['14-vista-explodida','Vista explodida','Role para desmontar','O foguete se separa em peças e depois encaixa tudo de novo.'],
+  ['15-gelatina','Gelatina','Role rápido e pare','Os cards balançam com a velocidade e assentam junto com você.'],
+  ['16-estrada','Estrada na página','Role para dirigir','A página deita no chão e um robô dirige por cima dela até o pôr do sol.'],
+  ['17-giro-de-sabor','Giro de sabor','Role para trocar de sabor','A garrafa gira, o rótulo muda e a página inteira troca de cor.'],
+  ['18-velocidade-da-luz','Velocidade da luz','Role até a velocidade da luz','Você voa entre planetas, asteroides e naves em 3D, cada vez mais rápido, até tudo virar risco.'],
+  ['19-espiral','Galeria em espiral','Arraste para girar','As fotos formam uma galáxia em espiral que gira com o arraste.'],
+  ['20-portal-na-letra','Portal na letra','Role para entrar','O site inteiro mora dentro de uma letra, e você entra nela.'],
+].map(([slug,nome,como,texto]) => ({slug,nome,como,texto}))

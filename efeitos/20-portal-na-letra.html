@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Portal na letra · Órbita</title>
+<meta name="description" content="O site inteiro mora dentro de uma letra, e você entra nela.">
+<link rel="icon" href="../assets/icone.svg">
+<link rel="stylesheet" href="../css/base.css">
+<style>
+:root{--fundo:var(--preto)}
+.entrada{height:420vh}
+.tela{position:sticky;top:0;height:100vh;overflow:hidden;transform-origin:50% 50%;background:var(--preto)}
+.tela img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;scale:1.07}
+canvas{position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-index:5}
+.resto{position:relative;background:var(--preto)}
+.dupla{display:grid;grid-template-columns:1fr 1fr;min-height:100vh}
+.dupla img{width:100%;height:100%;object-fit:cover;min-height:50vh}
+.dupla div{padding:10vh 6vw;display:grid;align-content:center;gap:24px}
+.dupla:nth-child(even) img{order:2}
+.dupla:nth-child(even){background:var(--painel)}
+.resto h1,h2{font-size:clamp(2.2rem,5vw,4.6rem)}
+.resto p{font-size:1.2rem;max-width:42ch}
+.adeus{padding:20vh 6vw 26vh;background:var(--preto);display:grid;gap:26px;justify-items:start}
+.adeus button{border:0;border-radius:12px;padding:15px 24px;background:var(--estrela);color:var(--preto);font-weight:700}
+@media(max-width:700px){.dupla{grid-template-columns:1fr}.dupla img,.dupla:nth-child(even) img{order:0}}
+</style>
+</head>
+<body>
+<main><section class="entrada"><div class="tela"><img src="../assets/img/buzz.webp" alt="Buzz Aldrin caminhando na Lua, foto da Apollo 11"></div></section>
+<div class="resto">
+<section class="dupla"><div><h1>Você está dentro da letra</h1><p>A partir daqui o site é comum: rola, tem texto e fotos. A letra era a porta.</p></div><img src="../assets/img/bandeira.webp" alt="Buzz Aldrin ao lado da bandeira na superfície lunar"></section>
+<section class="dupla"><div><h2>Seis pousos com gente</h2><p>Entre 1969 e 1972, doze pessoas caminharam na Lua, nas missões Apollo 11, 12, 14, 15, 16 e 17.</p></div><img src="../assets/img/terra-nasce.webp" alt="Terra nascendo no horizonte lunar"></section>
+<section class="adeus"><h2>Quer sair pela mesma porta?</h2><button>Voltar para a letra</button></section>
+</div></main><canvas aria-hidden="true"></canvas>
+<script type="module">
+import { iniciar, quadro, segue, trecho, suave, mistura } from '../js/base.js'
+await iniciar()
+await document.fonts.load('900 100px Anybody')
+const cv = document.querySelector('canvas'), g = cv.getContext('2d'), tela = document.querySelector('.tela'), entrada = document.querySelector('.entrada')
+const letras = ['L', 'U', 'A'], corpo = 200
+const fonte = () => { g.font = `900 ${corpo}px Anybody`; g.fontStretch = 'ultra-expanded'; g.textBaseline = 'alphabetic' }
+let L, A, k, xs, larg, alt, haste
+function mede() {
+  const d = Math.min(2, devicePixelRatio)
+  L = innerWidth; A = innerHeight; cv.width = L * d; cv.height = A * d; k = d
+  g.setTransform(1, 0, 0, 1, 0, 0); fonte()
+  let x = 0; xs = letras.map(c => { const v = x; x += g.measureText(c).width + 6; return v }); larg = x - 6
+  const m = g.measureText('U'); alt = m.actualBoundingBoxAscent
+  // Procura o meio da haste esquerda do U, que é por onde a câmera entra
+  const t = document.createElement('canvas'); t.width = 600; t.height = 300
+  const h = t.getContext('2d'); h.font = g.font; h.fontStretch = g.fontStretch; h.fillText('U', 10, 250)
+  const linha = h.getImageData(0, Math.round(250 - alt * .6), 600, 1).data
+  let a = 0; while (a < 599 && linha[a * 4 + 3] < 128) a++
+  let b = a; while (b < 599 && linha[b * 4 + 3] >= 128) b++
+  haste = { x: xs[1] + (a + b) / 2 - 10, y: -alt * .6, l: b - a }
+}
+mede(); addEventListener('resize', mede)
+document.querySelector('.adeus button').onclick = () => scrollTo({ top: 0, behavior: 'smooth' })
+const ceu = Array.from({ length: 420 }, () => [Math.random(), Math.random(), .5 + Math.random() ** 4 * 1.6])
+let p = 0
+quadro(dt => {
+  p = segue(p, trecho(scrollY, 0, entrada.offsetHeight - innerHeight * 1.15), 7, dt)
+  cv.style.display = p > .995 ? 'none' : 'block'
+  const s0 = Math.min(L * .84 / larg, A * .7 / alt), s1 = Math.max(L, A) * 3.2 / haste.l
+  const t = suave(p) * .4 + p * .6, s = s0 * Math.pow(s1 / s0, t)
+  const ini = { x: L / 2 + (haste.x - larg / 2) * s0, y: A * .47 + alt * s0 / 2 + haste.y * s0 }
+  const c = suave(trecho(p, 0, .5)), px = mistura(ini.x, L / 2, c), py = mistura(ini.y, A / 2, c)
+  g.setTransform(k, 0, 0, k, 0, 0)
+  g.globalCompositeOperation = 'source-over'; g.fillStyle = '#050608'; g.fillRect(0, 0, L, A)
+  // As estrelas também se afastam, mais devagar que a letra
+  g.fillStyle = '#f2f4f8'
+  for (const [ex, ey, er] of ceu) { const f = 1 + p * 1.6 * er; g.globalAlpha = .25 + er * .3; g.beginPath(); g.arc(L / 2 + (ex - .5) * L * f, A / 2 + (ey - .5) * A * f, er * .8, 0, 7); g.fill() }
+  g.globalAlpha = 1
+  g.translate(px, py); g.scale(s, s); g.translate(-haste.x, -haste.y); fonte()
+  g.fillStyle = '#f2f4f8'; g.fillText('L', xs[0], 0); g.fillText('A', xs[2], 0)
+  g.globalCompositeOperation = 'destination-out'; g.fillText('U', xs[1], 0)
+  // O site começa pequeno, do tamanho da letra, e cresce junto com a entrada
+  const e = mistura(Math.max(.46, (alt * s0 * 1.15) / A), 1, suave(trecho(p, 0, .3)))
+  const ux = L / 2 + (xs[1] + (xs[2] - xs[1]) / 2 - larg / 2) * s0
+  tela.style.transform = p > .995 ? 'none' : `translate(${mistura(ux - L / 2, 0, suave(trecho(p, 0, .3)))}px,${mistura(-A * .03, 0, c)}px) scale(${e})`
+})
+</script>
+</body>
+</html>

@@ -1,0 +1,107 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Vista explodida · Órbita</title>
+<meta name="description" content="O foguete se separa em peças e depois encaixa tudo de novo.">
+<link rel="icon" href="../assets/icone.svg">
+<link rel="stylesheet" href="../css/base.css">
+<style>
+:root{--fundo:var(--preto)}
+body{height:800vh}
+.texto{position:fixed;left:5vw;top:5vh;display:grid;gap:14px}
+h1{font-size:clamp(2.4rem,7.4vw,6rem);font-stretch:150%;font-weight:900}
+.texto p{max-width:32ch;font-size:1.15rem}
+.nota{position:fixed;left:0;top:0;opacity:0;pointer-events:none;width:max-content;max-width:158px;font-weight:600;line-height:1.25}
+.nota::before{content:"";position:absolute;left:0;width:2px;height:var(--f);background:#fff}
+.nota.cima{padding:0 0 0 12px}.nota.cima::before{top:2px}.nota.baixo{padding-left:12px}.nota.baixo::before{bottom:2px}
+.nota small{display:block;font-weight:400;font-size:14px}
+@media(max-width:900px){.nota::before{display:none}.nota{font-size:14px;max-width:120px}.nota small{display:none}.nota.cima,.nota.baixo{padding:3px 8px;border-radius:6px;background:#050608d9}}
+</style>
+</head>
+<body>
+<canvas class="palco" aria-hidden="true"></canvas>
+<main class="texto"><h1>Por dentro do foguete</h1><p>Role para desmontar. Continue rolando para montar de novo.</p></main>
+<script type="module">
+import { iniciar, quadro, rolagem, trecho, suave, mistura } from '../js/base.js'
+import { T, cena3d, desenho } from '../js/tres.js'
+import { RoomEnvironment } from '../vendor/three.min.js'
+await iniciar()
+let emPe = false, L = 1, A = 1
+const { r, cena, camera } = cena3d({ fov: 26, sombras: false, aoAjustar(l, a) { emPe = l < a; L = l; A = a } })
+r.toneMapping = T.ACESFilmicToneMapping; r.toneMappingExposure = 1.1
+cena.environment = new T.PMREMGenerator(r).fromScene(new RoomEnvironment(), .04).texture; cena.environmentIntensity = .55
+const luz = new T.DirectionalLight('#fff', 2.6); luz.position.set(4, 8, 7); cena.add(luz); const luz2 = new T.DirectionalLight('#b9c6e0', 1.2); luz2.position.set(-6, -4, 3); cena.add(luz2)
+const M = (color, o = {}) => new T.MeshStandardMaterial({ color, roughness: .45, metalness: .1, ...o })
+const branco = M('#f4f2fa'), noite = M('#2b303b'), ouro = M('#cdb07a', { metalness: .85, roughness: .3 }), aco = M('#c9ccd6', { metalness: .95, roughness: .26 }), escuro = M('#4a4658', { metalness: .8, roughness: .4 }), chumbo = M('#4a5160'), aqua = M('#a9cfd6', { metalness: .4, roughness: .25 }), rosa = M('#c9ccd4')
+// O foguete é construído em pé (eixo y) e depois deitado
+const foguete = new T.Group(); cena.add(foguete)
+const pecas = []
+function peca(y, vai, lado, nota, filhos) { const g = new T.Group(); g.add(...filhos); foguete.add(g); pecas.push({ g, y, vai, lado, nota }); return g }
+const cil = (rt, rb, h, m, y = 0, n = 64) => { const x = new T.Mesh(new T.CylinderGeometry(rt, rb, h, n), m); x.position.y = y; return x }
+const torno = (pts, m, n = 64) => new T.Mesh(new T.LatheGeometry(pts.map(p => new T.Vector2(...p)), n), m)
+const aro = (raio, tubo, m, y) => { const x = new T.Mesh(new T.TorusGeometry(raio, tubo, 10, 64), m); x.rotation.x = Math.PI / 2; x.position.y = y; return x }
+// Meia-casca com faixa pintada por textura
+const pele = (texto, faixa) => desenho(1024, 1024, (g, l, a) => {
+  g.fillStyle = '#f4f2fa'; g.fillRect(0, 0, l, a); g.fillStyle = faixa; g.fillRect(0, 0, l, 70); g.fillRect(0, a - 120, l, 120)
+  g.strokeStyle = '#cfcbe0'; g.lineWidth = 3; for (let i = 1; i < 6; i++) { g.beginPath(); g.moveTo(0, i * 170); g.lineTo(l, i * 170); g.stroke() } for (let i = 0; i < 9; i++) { g.beginPath(); g.moveTo(i * 128, 0); g.lineTo(i * 128, a); g.stroke() }
+  g.save(); g.translate(l / 2, a / 2 - 20); g.rotate(-Math.PI / 2); g.fillStyle = '#1b1f29'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.font = '900 170px Anybody'; g.fillText(texto, 0, 0, 800); g.restore()
+})
+const [pele1, pele2] = await Promise.all([pele('ÓRBITA', '#3a404d'), pele('BR 20', '#3a404d')])
+const casca = (raio, h, i, mapa) => {
+  const g = new T.Group(), geo = new T.CylinderGeometry(raio, raio, h, 48, 1, true, i * Math.PI, Math.PI)
+  g.add(new T.Mesh(geo, new T.MeshStandardMaterial({ map: mapa, roughness: .42, metalness: .1 })), new T.Mesh(new T.CylinderGeometry(raio * .97, raio * .97, h, 48, 1, true, i * Math.PI, Math.PI), M('#8d88a3', { side: T.BackSide, metalness: .5 })))
+  for (let k = 0; k < 5; k++) { const a = new T.Mesh(new T.TorusGeometry(raio * .965, .025, 6, 40, Math.PI), escuro); a.rotation.set(Math.PI / 2, 0, i ? Math.PI / 2 : -Math.PI / 2); a.position.y = (k / 4 - .5) * h * .94; g.add(a) }
+  return g
+}
+const sino = (e, m = escuro) => { const g = new T.Group(), s = torno([[.1, .32], [.12, .2], [.2, .02], [.3, -.2], [.36, -.42], [.345, -.42], [.28, -.2], [.18, .02], [.09, .2]], m, 40); s.material = m; s.material.side = T.DoubleSide; g.add(s, cil(.12, .12, .3, aco, .42, 20), aro(.215, .022, ouro, 0), aro(.3, .02, ouro, -.2)); g.scale.setScalar(e); return g }
+const domo = (raio, h, m) => { const x = torno([[0, h / 2 + raio * .5], [raio * .5, h / 2 + raio * .43], [raio * .86, h / 2 + raio * .25], [raio, h / 2], [raio, -h / 2], [raio * .86, -h / 2 - raio * .25], [raio * .5, -h / 2 - raio * .43], [0, -h / 2 - raio * .5]], m); return x }
+
+const trelica = []; for (let k = 0; k < 4; k++) { const a = k * Math.PI / 2 + .78, t = cil(.018, .018, .62, noite, -.28, 8); t.position.x = Math.cos(a) * .12; t.position.z = Math.sin(a) * .12; t.rotation.set(Math.sin(a) * -.2, 0, Math.cos(a) * .2); trelica.push(t) }
+peca(5.55, 5.1, 1, ['Torre de escape', 'Puxa a cápsula para longe se algo falhar'], [torno([[0, .62], [.05, .5], [.09, .3], [.09, 0], [.13, -.06]], M('#d8d4e8')), aro(.1, .02, chumbo, .2), ...trelica])
+const janelas = [0, 1, 2, 3].map(i => { const a = i * Math.PI / 2 + .4, x = new T.Mesh(new T.BoxGeometry(.14, .16, .03), noite); x.position.set(Math.sin(a) * .41, .02, Math.cos(a) * .41); x.rotation.set(-.42, a, 0, 'YXZ'); return x })
+peca(4.55, 3.9, -1, ['Cápsula', 'Onde vai a tripulação'], [torno([[0, .42], [.16, .42], [.2, .36], [.6, -.36], [.56, -.43], [0, -.46]], branco), aro(.21, .025, chumbo, .36), ...janelas])
+peca(3.75, 2.9, 1, ['Módulo de serviço', 'Energia, água e oxigênio'], [cil(.6, .6, .66, aco), aro(.6, .02, noite, .3), aro(.6, .02, noite, -.3), ...[0, 1, 2, 3].map(i => { const x = new T.Mesh(new T.BoxGeometry(.18, .18, .1), noite); const a = i * Math.PI / 2 + .3; x.position.set(Math.sin(a) * .63, .02, Math.cos(a) * .63); x.rotation.y = a; return x }), (() => { const s = sino(.6); s.position.y = -.5; return s })()])
+const c2 = [0, 1].map(i => peca(2.35, 1.7, 0, i ? null : ['Casca do segundo estágio', ''], [casca(.72, 1.9, i, pele2)]))
+peca(2.75, 2.3, -1, ['Hidrogênio líquido', 'Combustível a 253 graus negativos'], [domo(.6, .5, aqua), aro(.605, .02, aco, .2), aro(.605, .02, aco, -.2)])
+peca(1.85, 1.35, 1, ['Oxigênio do segundo estágio', 'Alimenta a queima no vácuo'], [domo(.56, .14, rosa), aro(.565, .02, aco, 0)])
+peca(1.15, .55, -1, ['Motor de vácuo', 'Religa já no espaço'], [(() => { const s = sino(1); s.position.y = .1; return s })()])
+peca(.95, -.2, 1, ['Interestágio', 'Anel que solta os dois estágios'], [new T.Mesh(new T.CylinderGeometry(.72, .95, .8, 64, 1, true), M('#2b303b', { side: T.DoubleSide })), aro(.72, .03, ouro, .4), aro(.95, .03, ouro, -.4)])
+const c1 = [0, 1].map(i => peca(-1.55, -2.6, 0, i ? null : ['Casca do primeiro estágio', ''], [casca(.95, 4.2, i, pele1)]))
+peca(-.45, -1.3, -1, ['Oxigênio líquido', 'O tanque maior do foguete'], [domo(.8, 1.1, M('#dfe9ff', { metalness: .5, roughness: .25 })), aro(.805, .022, chumbo, .4), aro(.805, .022, chumbo, 0), aro(.805, .022, chumbo, -.4)])
+peca(-2.6, -3.4, 1, ['Querosene', 'Queima com o oxigênio nos cinco motores'], [domo(.8, .7, M('#cdb07a', { metalness: .3, roughness: .35 })), aro(.805, .022, noite, .22), aro(.805, .022, noite, -.22)])
+peca(-3.8, -4.7, -1, ['Base e aletas', 'Seguram o empuxo e a direção'], [cil(.95, 1.02, .3, noite), aro(1.02, .03, ouro, -.14), ...[0, 1, 2, 3].map(i => { const s = new T.Shape(); s.moveTo(0, .7); s.lineTo(.62, -.1); s.lineTo(.62, -.5); s.lineTo(0, -.2); const x = new T.Mesh(new T.ExtrudeGeometry(s, { depth: .06, bevelEnabled: true, bevelSize: .012, bevelThickness: .012, bevelSegments: 2 }), chumbo), g = new T.Group(); x.position.set(.96, 0, -.03); g.add(x); g.rotation.y = i * Math.PI / 2 + Math.PI / 4; return g })])
+peca(-4.15, -6.1, 1, ['Cinco motores', 'Um no centro, quatro em volta'], [0, 1, 2, 3, 4].map(i => { const s = sino(.95); if (i) s.position.set(Math.cos(i * Math.PI / 2) * .58, 0, Math.sin(i * Math.PI / 2) * .58); return s }))
+const pares = [c2, c1], ordem = { 1: 0, '-1': 0 }
+for (const p of pecas) if (p.nota && p.lado) { const d = document.createElement('div'); d.className = `nota ${p.lado > 0 ? 'cima' : 'baixo'}`; d.innerHTML = `${p.nota[0]}<small>${p.nota[1]}</small>`; document.body.append(d); p.el = d; p.andar = ordem[p.lado]++ % 2 }
+const rol = rolagem(5), v = new T.Vector3(), texto = document.querySelector('.texto')
+quadro((dt, t) => {
+  const p = rol.atualiza(dt), abre = k => suave(trecho(p, .08 + k * .1, .36 + k * .1)) * (1 - suave(trecho(p, .64 + k * .1, .88 + k * .1)))
+  const x = abre(.5), espalha = emPe ? 1 : .76
+  pecas.forEach(o => { const d = Math.abs(o.y) / 6; o.g.position.y = mistura(o.y, o.y + o.vai * espalha, abre(1 - d)) })
+  // As cascas abrem para os lados antes de tudo
+  pares.forEach((par, k) => par.forEach((g, i) => { const s = (i ? -1 : 1) * abre(.2) * (k ? 1.95 : 1.7); g.position.x = s }))
+  foguete.rotation.set(0, 0, 0)
+  const vira = p * Math.PI * 1.5
+  foguete.children.forEach((g, i) => { const casc = pares.flat().includes(g); g.rotation.y = casc ? 0 : vira + t * .12 })
+  const deita = emPe ? .12 : Math.PI / 2 - mistura(.35, .06, x)
+  foguete.rotation.set(mistura(.1, .32, x), 0, -deita, 'ZXY')
+  camera.position.set(0, 0, emPe ? mistura(34, 52, x) : mistura(23, 34 * Math.max(1, 1.68 / (L / A)), x)); camera.lookAt(0, emPe ? mistura(1.6, 1, x) : mistura(1, .4, x), 0)
+  r.render(cena, camera)
+  texto.style.opacity = 1 - trecho(p, .03, .1) + trecho(p, .95, 1)
+  for (const o of pecas) if (o.el) {
+    const op = trecho(abre(1 - Math.abs(o.y) / 6), .86, 1)
+    o.el.style.opacity = op; if (!op) continue
+    o.g.getWorldPosition(v).project(camera)
+    const sx = (v.x + 1) / 2 * L, sy = (1 - v.y) / 2 * A
+    if (emPe) { o.el.style.transform = `translate(${o.lado > 0 ? L - 122 : 12}px,${sy - 10}px)`; continue }
+    // Dois andares de notas de cada lado, para uma não cobrir a outra
+    const h = o.el.offsetHeight, y = o.lado > 0 ? A * (o.andar ? .19 : .03) : A * (o.andar ? .7 : .82)
+    o.el.style.setProperty('--f', (o.lado > 0 ? sy - y - A * .06 : y + h - sy - A * .07) + 'px')
+    o.el.style.transform = `translate(${Math.min(sx, L - 170)}px,${y}px)`
+  }
+})
+</script>
+</body>
+</html>

@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Cilindro · Órbita</title>
+<meta name="description" content="Um carrossel dobrado em volta de um cilindro gigante e inclinado.">
+<link rel="icon" href="../assets/icone.svg">
+<link rel="stylesheet" href="../css/base.css">
+<style>
+:root{--fundo:var(--preto)}
+body{height:100svh;overflow:hidden}
+h1{position:fixed;left:5vw;top:5vh;font-size:clamp(2.6rem,8vw,6rem);font-stretch:150%;font-weight:900}
+</style>
+</head>
+<body>
+<h1>Cilindro</h1>
+<canvas class="palco" tabindex="0" aria-label="Carrossel de fotos do espaço. Use as setas do teclado ou arraste."></canvas>
+<script type="module">
+import { iniciar, quadro, arraste } from '../js/base.js'
+import { T, cena3d, texturas, desenho } from '../js/tres.js'
+await iniciar()
+const itens = [['buzz','Buzz Aldrin'],['carina','Nebulosa Carina'],['jupiter','Júpiter'],['aurora','Aurora'],['caranguejo','Caranguejo'],['curiosity','Curiosity'],['terra','Terra'],['cavalo','Cabeça de Cavalo'],['sol','Sol'],['mccandless','McCandless'],['redemoinho','Redemoinho'],['mancha','Mancha Vermelha']]
+const R = 7.4, N = itens.length, arco = Math.PI * 2 / N * .9, ALT = 4.5
+const { r, cena, camera } = cena3d({ fov: 36, aoAjustar(l, a, c) { const pe = l < a; c.position.set(0, -.7, pe ? 25 : 20.5); c.lookAt(0, -.7, 0) } })
+cena.fog = new T.Fog('#050608', 14, 36)
+const eixo = new T.Group(), giro = new T.Group(); eixo.rotation.set(.2, 0, -.3); eixo.add(giro); cena.add(eixo)
+const imgs = await texturas(itens.map(i => i[0]))
+await Promise.all(itens.map(async ([, nome], i) => {
+  const im = imgs[i].image, l0 = Math.round(R * arco / ALT * 1100)
+  const t = await desenho(l0, 1100, (g, l, a) => {
+    g.beginPath(); g.roundRect(0, 0, l, a, 46); g.clip()
+    const e = Math.max(l / im.width, a / im.height), w = im.width * e, h = im.height * e
+    g.drawImage(im, (l - w) / 2, (a - h) / 2, w, h)
+    const s = g.createLinearGradient(0, a * .7, 0, a); s.addColorStop(0, '#05060800'); s.addColorStop(1, '#050608e8'); g.fillStyle = s; g.fillRect(0, 0, l, a)
+    g.fillStyle = '#fff'; g.font = '800 62px Anybody'; g.fillText(nome, 48, a - 56, l - 96)
+  })
+  const geo = new T.CylinderGeometry(R, R, ALT, 28, 1, true, i / N * Math.PI * 2, arco)
+  const frente = new T.Mesh(geo, new T.MeshBasicMaterial({ map: t, transparent: true, alphaTest: .5 }))
+  // Verso liso, visto por dentro do cilindro
+  const verso = new T.Mesh(geo, new T.MeshBasicMaterial({ map: t, color: '#8b909c', side: T.BackSide, transparent: true, alphaTest: .5 }))
+  giro.add(frente, verso)
+}))
+const a = arraste(document.querySelector('canvas'))
+let auto = 0
+quadro((dt, t) => {
+  auto += dt * (a.ativo ? 0 : .1)
+  giro.rotation.y = a.atualiza(dt) * .0021 - auto
+  eixo.rotation.x = .2 + Math.sin(t * .4) * .03
+  eixo.rotation.z = -.3 + Math.max(-.12, Math.min(.12, a.v * .00005))
+  r.render(cena, camera)
+})
+</script>
+</body>
+</html>

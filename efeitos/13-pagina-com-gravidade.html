@@ -1,0 +1,123 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Página com gravidade · Órbita</title>
+<meta name="description" content="Um clique derruba a página inteira. Depois, é só jogar os pedaços.">
+<link rel="icon" href="../assets/icone.svg">
+<link rel="stylesheet" href="../css/base.css">
+<style>
+:root{--fundo:var(--preto)}
+body{height:100svh;overflow:hidden}
+main{height:100%;padding:3.5vh 5vw 100px;display:grid;grid-template-rows:auto 1fr auto;gap:2vh}
+header,footer{display:flex;flex-wrap:wrap;gap:10px 28px;align-items:center;font-weight:600}
+header b{font:900 1.4rem var(--titulo);font-stretch:150%;margin-right:auto}
+.meio{display:grid;grid-template-columns:1.3fr 1fr;align-items:center;gap:3vw;min-height:0}
+h1{font-size:min(7.4vw + 8px,12vh);font-stretch:135%;font-weight:900}
+h1 span,p span{display:inline-block}
+.meio p{margin-top:2.4vh;font-size:clamp(1rem,1.5vw,1.3rem);max-width:34ch}
+.fotos{position:relative;height:100%;min-height:200px}
+.fotos img{position:absolute}
+.terra{width:min(27vw,42vh);right:0;top:4%}.lua{width:min(13vw,20vh);left:0;top:0}.net{width:min(17vw,26vh);left:4%;bottom:4%}
+.peca{border-radius:14px;padding:16px 24px;font-weight:700;background:var(--estrela);color:var(--preto)}
+.peca:nth-child(even){background:var(--linha);color:var(--estrela)}
+.solto{position:fixed!important;margin:0!important;left:0;top:0;right:auto!important;bottom:auto!important;cursor:grab;user-select:none;touch-action:none;will-change:transform;max-width:none}
+.controles{position:fixed;z-index:20;right:16px;top:16px;display:flex;gap:4px;padding:5px;border-radius:14px;border:1px solid var(--linha);background:var(--painel);color:var(--estrela);visibility:hidden}
+.caiu .controles{visibility:visible}
+.controles button{border:0;background:none;border-radius:10px;min-height:44px;padding:0 14px;font-weight:600;transition:background .25s}
+.controles button:hover{background:var(--linha)}.controles [aria-pressed=true],.controles [aria-pressed=true]:hover{background:var(--estrela);color:var(--preto)}
+@media(max-width:700px){.meio{grid-template-columns:1fr;grid-template-rows:auto 1fr}.terra{width:34vw}.lua{width:18vw}.net{width:18vw;left:26%;bottom:22%}.peca{padding:11px 14px;font-size:15px}.controles{left:12px;right:12px;justify-content:space-between}.controles button{padding:0 9px}}
+</style>
+</head>
+<body>
+<main>
+<header><b data-c>Queda Livre</b><span data-c>Planetas</span><span data-c>Luas</span><span data-c>Contato</span></header>
+<div class="meio"><div><h1 data-palavras>Tudo que sobe na página desce</h1><p data-palavras>Clique em qualquer lugar. Depois pegue os pedaços e jogue para os lados.</p></div>
+<div class="fotos"><img data-c data-r class="terra" src="../assets/img/r-terra.webp" alt="Terra" draggable="false"><img data-c data-r class="lua" src="../assets/img/r-plutao.webp" alt="Plutão" draggable="false"><img data-c data-r class="net" src="../assets/img/r-netuno.webp" alt="Netuno" draggable="false"></div></div>
+<footer><span data-c class="peca">Lua 1,62 m/s²</span><span data-c class="peca">Marte 3,71 m/s²</span><span data-c class="peca">Terra 9,81 m/s²</span><span data-c class="peca">Netuno 11,15 m/s²</span><span data-c class="peca">Júpiter 24,79 m/s²</span></footer>
+</main>
+<div class="controles" role="group" aria-label="Gravidade"><button data-g="1.62">Lua</button><button data-g="9.81" aria-pressed="true">Terra</button><button data-g="24.79">Júpiter</button><button id="arruma">Arrumar a página</button></div>
+<script src="../vendor/matter.min.js"></script>
+<script type="module">
+import { iniciar, quadro } from '../js/base.js'
+await iniciar()
+await document.fonts.ready
+const { Engine, Bodies, Body, Composite, Constraint, Query } = Matter
+for (const el of document.querySelectorAll('[data-palavras]')) el.innerHTML = el.textContent.split(' ').map(p => `<span data-c>${p}</span>`).join(' ')
+const motor = Engine.create()
+let pecas = [], mola = null, voltando = 0
+const gravidade = g => motor.gravity.y = g / 9.81
+gravidade(9.81)
+let paredes = []
+function cerca() {
+  Composite.remove(motor.world, paredes)
+  const l = innerWidth, a = innerHeight, o = { isStatic: true, friction: .6 }
+  paredes = [Bodies.rectangle(l / 2, a + 100, l * 3, 200, o), Bodies.rectangle(-100, 0, 200, a * 6, o), Bodies.rectangle(l + 100, 0, 200, a * 6, o)]
+  // A barra de navegação também é sólida
+  const b = document.querySelector('.barra').getBoundingClientRect()
+  paredes.push(Bodies.rectangle(b.left + b.width / 2, b.top + 150, b.width, 300, { ...o, chamfer: { radius: 12 } }))
+  Composite.add(motor.world, paredes)
+}
+addEventListener('resize', cerca)
+
+function derruba(cx, cy) {
+  cerca()
+  const itens = [...document.querySelectorAll('[data-c]')].map(el => ({ el, r: el.getBoundingClientRect() }))
+  pecas = itens.map(({ el, r }) => {
+    const x = r.left + r.width / 2, y = r.top + r.height / 2, o = { restitution: .35, friction: .4, density: .0015 }
+    const b = 'r' in el.dataset ? Bodies.circle(x, y, r.width / 2, { ...o, restitution: .6 }) : Bodies.rectangle(x, y, r.width, r.height * .82, o)
+    const dx = x - cx, dy = y - cy, d = Math.hypot(dx, dy) + 60, f = Math.min(14, 2600 / d)
+    Body.setVelocity(b, { x: dx / d * f, y: dy / d * f - 3 })
+    Body.setAngularVelocity(b, (Math.random() - .5) * .12)
+    return { el, b, r, x, y }
+  })
+  for (const p of pecas) { p.el.style.width = p.r.width + 'px'; p.el.style.height = p.r.height + 'px'; p.el.classList.add('solto') }
+  Composite.add(motor.world, pecas.map(p => p.b))
+  document.body.classList.add('caiu')
+}
+function arruma() {
+  solta(); voltando = 1
+  for (const p of pecas) p.de = { x: p.b.position.x, y: p.b.position.y, a: Math.atan2(Math.sin(p.b.angle), Math.cos(p.b.angle)) }
+}
+const solta = () => { if (mola) Composite.remove(motor.world, mola); mola = null }
+addEventListener('pointerdown', e => {
+  if (e.target.closest('.barra,.controles') || voltando) return
+  if (!pecas.length) return derruba(e.clientX, e.clientY)
+  const ponto = { x: e.clientX, y: e.clientY }, b = Query.point(pecas.map(p => p.b), ponto).at(-1)
+  if (!b) return
+  e.preventDefault()
+  mola = Constraint.create({ pointA: ponto, bodyB: b, pointB: { x: ponto.x - b.position.x, y: ponto.y - b.position.y }, length: 0, stiffness: .12, damping: .08 })
+  Composite.add(motor.world, mola)
+})
+addEventListener('pointermove', e => { if (mola) mola.pointA = { x: e.clientX, y: e.clientY } })
+addEventListener('pointerup', solta); addEventListener('pointercancel', solta)
+addEventListener('keydown', e => { if (e.key === 'Enter' && !pecas.length && e.target === document.body) derruba(innerWidth / 2, innerHeight / 2) })
+for (const b of document.querySelectorAll('[data-g]')) b.onclick = () => {
+  gravidade(+b.dataset.g)
+  document.querySelectorAll('[data-g]').forEach(o => o.setAttribute('aria-pressed', o === b))
+  for (const p of pecas) Body.setVelocity(p.b, { x: p.b.velocity.x + (Math.random() - .5) * 6, y: -9 })
+}
+document.querySelector('#arruma').onclick = arruma
+quadro(dt => {
+  if (!pecas.length) return
+  if (voltando) {
+    voltando = Math.max(0, voltando - dt / .9)
+    const t = 1 - voltando ** 4
+    for (const { el, r, x, y, de } of pecas) el.style.transform = `translate(${de.x + (x - de.x) * t - r.width / 2}px,${de.y + (y - de.y) * t - r.height / 2}px) rotate(${de.a * (1 - t)}rad)`
+    if (!voltando) {
+      for (const { el, b } of pecas) { el.classList.remove('solto'); el.style.cssText = ''; Composite.remove(motor.world, b) }
+      pecas = []; document.body.classList.remove('caiu')
+    }
+    return
+  }
+  // Passos curtos evitam que peças rápidas atravessem o chão
+  for (let i = 0; i < 4; i++) Engine.update(motor, dt * 250)
+  for (const { el, b, r } of pecas) {
+    if (b.position.y > innerHeight + 300) Body.setPosition(b, { x: innerWidth / 2, y: -100 })
+    el.style.transform = `translate(${b.position.x - r.width / 2}px,${b.position.y - r.height / 2}px) rotate(${b.angle}rad)`
+  }
+})
+</script>
+</body>
+</html>

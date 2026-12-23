@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Gelatina · Órbita</title>
+<meta name="description" content="Os cards balançam com a velocidade e assentam junto com você.">
+<link rel="icon" href="../assets/icone.svg">
+<link rel="stylesheet" href="../css/base.css">
+<style>
+:root{--fundo:var(--preto)}
+main{padding:12vh 5vw 30vh;overflow:clip}
+h1{font-size:clamp(3rem,12vw,11rem);font-stretch:150%;font-weight:900}
+main>p{font-size:1.25rem;margin:3vh 0 10vh;max-width:40ch}
+ul{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(3,1fr);gap:20px 2vw}
+li{height:var(--h);will-change:transform,clip-path;padding:26px 0;color:var(--estrela)}
+li:nth-child(3n+2){margin-top:14vh;margin-bottom:-14vh}
+.miolo{position:absolute;inset:0;background:var(--grafite);overflow:hidden}
+li{position:relative}
+.miolo img{width:100%;height:120%;object-fit:cover}
+.miolo.liso{display:grid;place-items:center}.miolo.liso img{width:74%;height:auto;object-fit:contain}
+.miolo b{position:absolute;left:26px;bottom:44px;font:800 clamp(1.3rem,2.4vw,2.3rem)/1 var(--titulo);font-stretch:130%;text-shadow:0 2px 16px #0009}
+@media(max-width:700px){ul{grid-template-columns:1fr 1fr}li,li:nth-child(3n+2){margin:0}li{height:calc(var(--h)*.72)}.miolo b{left:16px;right:8px;font-size:4.3vw}}
+</style>
+</head>
+<body>
+<main><h1>Gelatina</h1><p>Role com força e solte. Cada card tem a sua própria moleza e para no seu tempo.</p><ul></ul></main>
+<script type="module">
+import { iniciar, quadro, limita } from '../js/base.js'
+await iniciar()
+const cards = [['carina','Carina',62],['r-saturno','Saturno',44,1],['cavalo','Cabeça de Cavalo',58],['r-netuno','Netuno',52,1],['aurora','Aurora',46],['caranguejo','Caranguejo',60],['buzz','Buzz Aldrin',64],['r-jupiter','Júpiter',50,1],['redemoinho','Redemoinho',62],['sol','Sol',48],['r-io','Io',58,1],['via-lactea','Via Láctea',44],['mccandless','McCandless',56],['chama','Nebulosa da Chama',50],['r-plutao','Plutão',54,1],['curiosity','Curiosity',66],['r-terra','Terra',50,1],['andromeda','Andrômeda',54]]
+const ul = document.querySelector('ul')
+ul.innerHTML = cards.map(([i, n, h, liso]) => `<li style="--h:${h}vh"><div class="miolo ${liso ? 'liso' : ''}"><img src="../assets/img/${i}.webp" alt=""><b>${n}</b></div></li>`).join('')
+// Cada card é uma mola: rigidez e amortecimento um pouco diferentes
+const molas = [...ul.children].map((el, i) => ({ el, m: el.firstChild, d: 0, v: 0, k: 130 + (i * 53 % 90), c: 5.5 + (i * 7 % 4), lado: [-1, .35, 1][i % 3] }))
+const mede = () => molas.forEach(o => { o.l = o.el.offsetWidth; o.a = o.el.offsetHeight; o.topo = o.el.offsetTop })
+mede(); addEventListener('resize', mede)
+let antes = scrollY, vel = 0
+quadro(dt => {
+  vel = vel * .7 + (scrollY - antes) / dt * .3; antes = scrollY
+  const alvo = limita(vel / 34, -78, 78)
+  for (const o of molas) {
+    o.v += (o.k * (alvo - o.d) - o.c * o.v) * dt
+    o.d = limita(o.d + o.v * dt, -120, 120)
+    if (o.topo + o.a < scrollY - 300 || o.topo > scrollY + innerHeight + 300) continue
+    const { l, a, d } = o, m = 26, r = 26, s = Math.abs(d) * .3, b = a - m
+    o.m.style.clipPath = `path("M${r} ${m}Q${l / 2} ${m + d} ${l - r} ${m}Q${l} ${m} ${l} ${m + r}Q${l - s} ${a / 2 + d * .5} ${l} ${b - r}Q${l} ${b} ${l - r} ${b}Q${l / 2} ${b + d} ${r} ${b}Q0 ${b} 0 ${b - r}Q${s} ${a / 2 + d * .5} 0 ${m + r}Q0 ${m} ${r} ${m}Z")`
+    o.el.style.transform = `skewY(${d * .06 * o.lado}deg) scale(${1 - Math.abs(d) * .0008},${1 + d * .0014})`
+    if (o.m.classList.contains('liso')) o.m.firstChild.style.transform = `translateY(${d * .35}px) scale(${1 + d * .002},${1 - d * .002})`
+    else o.m.firstChild.style.transform = `translateY(${-8 + d * .08}%)`
+  }
+})
+</script>
+</body>
+</html>

@@ -1,0 +1,115 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Velocidade da luz · Órbita</title>
+<meta name="description" content="Você voa entre planetas, asteroides e naves em 3D, cada vez mais rápido, até tudo virar risco.">
+<link rel="icon" href="../assets/icone.svg">
+<link rel="stylesheet" href="../css/base.css">
+<style>
+:root{--fundo:#050608}
+body{height:1100vh}
+.vel{position:fixed;left:5vw;top:5vh}
+.vel strong{display:block;font:900 clamp(2.4rem,7vw,6rem)/1 var(--titulo);font-stretch:140%;font-variant-numeric:tabular-nums}
+.chega{position:fixed;inset:0;display:grid;place-content:center;justify-items:center;text-align:center;gap:18px;padding:0 6vw 8vh;background:#fff;opacity:0;visibility:hidden}
+.chega img{width:min(44vw,48vh)}
+.chega h2{font-size:clamp(2.2rem,6vw,5.4rem)}
+</style>
+</head>
+<body>
+<canvas class="palco" aria-hidden="true"></canvas>
+<main><h1 class="so-leitor">Velocidade da luz</h1><p class="vel"><strong>0%</strong>da velocidade da luz</p>
+<section class="chega"><img src="../assets/img/r-terra.webp" alt="A Terra vista pela Apollo 17"><h2>De volta em 1,3 segundo</h2><p>É o tempo que a luz leva da Lua até aqui.</p></section></main>
+<script type="module">
+import { iniciar, quadro, rolagem, trecho, suave, mistura, segue } from '../js/base.js'
+import { T, cena3d, texturas, desenho } from '../js/tres.js'
+import { GLTFLoader, RoomEnvironment } from '../vendor/three.min.js'
+await iniciar()
+const { r, cena, camera } = cena3d({ fov: 60, fundo: '#050608' })
+const FIM = 900
+cena.fog = new T.Fog('#050608', 60, 150)
+cena.environment = new T.PMREMGenerator(r).fromScene(new RoomEnvironment()).texture; cena.environmentIntensity = .25
+const sol = new T.DirectionalLight('#fff4e2', 3.2), brilho = new T.AmbientLight('#dfe6f5', .25); sol.position.set(-5, 6, 7); cena.add(sol, brilho)
+let s = 5; const acaso = () => (s = s * 16807 % 2147483647) / 2147483647
+const M = (color, metalness = .1, roughness = .7, mais) => new T.MeshStandardMaterial({ color, metalness, roughness, ...mais })
+const grupo = (...f) => { const g = new T.Group(); g.add(...f); return g }
+const malha = (geo, mat, x = 0, y = 0, z = 0) => { const m = new T.Mesh(geo, mat); m.position.set(x, y, z); return m }
+
+// Planetas: a foto do disco é projetada de frente na esfera, espelhada atrás
+const bola = new T.SphereGeometry(1, 48, 32), disco = bola.clone()
+for (let i = 0, n = disco.attributes.normal, uv = disco.attributes.uv; i < n.count; i++) uv.setXY(i, .5 + n.getX(i) * .47, .5 + n.getY(i) * .47)
+const planetas = (await texturas(['r-jupiter', 'r-netuno', 'r-terra', 'r-plutao'])).map(map => malha(disco, new T.MeshStandardMaterial({ map, roughness: .9 })))
+const faixas = await desenho(4, 256, (g, l, a) => { for (let y = 0; y < a; y++) { const k = Math.sin(y * .11) * .5 + Math.sin(y * .37 + 1) * .3 + Math.sin(y * .9) * .12; g.fillStyle = `hsl(39 ${38 + k * 10}% ${66 + k * 11}%)`; g.fillRect(0, y, l, 1) } })
+const aneis = await desenho(512, 4, (g, l, a) => { for (let x = 0; x < l; x++) { const k = x / l, vao = Math.abs(k - .66) < .035 ? .04 : 1; g.fillStyle = `hsl(38 26% ${60 + Math.sin(x * .16) * 9 + Math.sin(x * .53) * 7}% / ${vao * (k < .12 ? .25 : .9) * (.8 + Math.sin(x * .09) * .2)})`; g.fillRect(x, 0, 1, a) } })
+const anel = new T.RingGeometry(1.3, 2.25, 96, 1), pa = anel.attributes.position
+for (let i = 0; i < pa.count; i++) anel.attributes.uv.setXY(i, (Math.hypot(pa.getX(i), pa.getY(i)) - 1.3) / .95, .5)
+const argola = malha(anel, new T.MeshStandardMaterial({ map: aneis, transparent: true, side: T.DoubleSide, roughness: 1, depthWrite: false })); argola.rotation.x = -Math.PI / 2
+const saturno = grupo(malha(bola, new T.MeshStandardMaterial({ map: faixas, roughness: .9 })), argola); saturno.rotation.set(.42, 0, .3)
+planetas.push(grupo(saturno))
+
+// Asteroides: esferas amassadas por ondas, com faces à mostra
+const pedras = ['#77716b', '#8a7a68', '#5d6068', '#94836f'].map((c, k) => {
+  const g = new T.IcosahedronGeometry(1, 4), p = g.attributes.position, v = new T.Vector3()
+  for (let i = 0; i < p.count; i++) {
+    v.fromBufferAttribute(p, i)
+    const o = 1 + .2 * Math.sin(v.x * 2.3 + k * 2) * Math.cos(v.y * 2.9 + k) + .13 * Math.sin(v.z * 5.1 + v.x * 3.7 + k * 3) + .06 * Math.sin(v.y * 11 + v.z * 9 + k)
+    p.setXYZ(i, v.x * o * 1.2, v.y * o * .85, v.z * o)
+  }
+  g.computeVertexNormals(); return malha(g, M(c, 0, 1, { flatShading: true }))
+})
+
+// Naves
+const ouro = M('#cdb07a', .85, .35), branco = M('#eceef2', .1, .5), cinza = M('#6c7484', .8, .4)
+const painel = new T.MeshStandardMaterial({ metalness: .5, roughness: .3, map: await desenho(256, 96, (g, l, a) => { g.fillStyle = '#1c2640'; g.fillRect(0, 0, l, a); g.strokeStyle = '#8d95a6'; g.lineWidth = 2; for (let i = 0; i <= 8; i++) g.strokeRect(i * 32, 0, 32, a / 2), g.strokeRect(i * 32, a / 2, 32, a / 2) }) })
+const satelite = grupo(malha(new T.BoxGeometry(.7, .8, .7), ouro), malha(new T.BoxGeometry(1.5, .55, .03), painel, 1.2), malha(new T.BoxGeometry(1.5, .55, .03), painel, -1.2), malha(new T.CylinderGeometry(.03, .03, 1), cinza, 0, 0, .5))
+const prato = malha(new T.SphereGeometry(.5, 32, 12, 0, 6.284, 0, .95), M('#eceef2', .1, .5, { side: T.DoubleSide }), 0, .1, .62); prato.rotation.x = -Math.PI / 2; prato.position.z = .3; satelite.add(prato)
+const torno = (pts, mat) => malha(new T.LatheGeometry(pts.map(([x, y]) => new T.Vector2(x, y)), 48), mat)
+const capsula = grupo(torno([[0, 1.1], [.16, 1.08], [.22, .95], [.62, .1], [.6, 0]], cinza), torno([[.6, 0], [.6, -1], [.56, -1.05], [0, -1.05]], branco), torno([[.12, -1.05], [.2, -1.2], [.4, -1.6]], M('#4a5160', .9, .35, { side: T.DoubleSide })), malha(new T.CylinderGeometry(.61, .61, .05, 48), ouro, 0, -.12))
+// Traz qualquer modelo para raio 1, centrado na origem
+const unidade = o => { const c = new T.Box3().setFromObject(o), e = 2 / Math.max(...c.getSize(new T.Vector3()).toArray()), m = c.getCenter(new T.Vector3()); o.position.sub(m); const g = grupo(o); g.scale.setScalar(e); return grupo(g) }
+const astronauta = unidade((await new GLTFLoader().loadAsync('../assets/3d/astronauta.glb')).scene)
+
+// Ordem do passeio: uma nave ou planeta a cada dois ou três asteroides. [modelo, raio, quanto gira]
+const nobres = [[planetas[0], 2.9, 0], [satelite, 1.5, .5], [planetas[4], 1.9, 0], [astronauta, 1.7, .5], [planetas[2], 2.2, 0], [capsula, 1.7, .5], [planetas[1], 2.4, 0], [planetas[3], 1.6, 0]]
+const corpos = []
+for (let z = -13, i = 0, n = 0; z > -FIM; i++) {
+  const nobre = i % 5 === 0 || i % 5 === 2, [modelo, raio, giro] = nobre ? nobres[n++ % nobres.length] : [pedras[i % 4], .3 + acaso() ** 2 * 1.1, .6]
+  const dentro = modelo.clone(), fora = grupo(dentro), a = (nobre ? n : i) * 2.4 + acaso() * .5, d = 3.6 + raio * .9 + acaso() * 3.2
+  dentro.scale.multiplyScalar(raio); if (giro) dentro.rotation.set(acaso() * 6, acaso() * 6, 0)
+  fora.position.set(Math.cos(a) * d * 1.25, Math.sin(a) * d * .85, z); cena.add(fora)
+  corpos.push({ dentro, fora, z, raio, giro: giro * (acaso() - .5) * 2, fase: acaso() * 6 }); z -= 3 + acaso() * 2.4
+}
+const NE = 1400, ep = new Float32Array(NE * 6), base = [], ec = new Float32Array(NE * 6), C = new T.Color()
+for (let i = 0; i < NE; i++) { const a = acaso() * 6.283, d = 3 + acaso() ** .6 * 26; base.push([Math.cos(a) * d, Math.sin(a) * d, acaso() * 160]); C.set(['#ffffff', '#dfe6f5', '#ffffff', '#ffe9c4', '#a9b8dc'][i % 5]).toArray(ec, i * 6) }
+const eg = new T.BufferGeometry(); eg.setAttribute('position', new T.BufferAttribute(ep, 3)); eg.setAttribute('color', new T.BufferAttribute(ec, 3))
+const estrelas = new T.LineSegments(eg, new T.LineBasicMaterial({ vertexColors: true, transparent: true, blending: T.AdditiveBlending })); estrelas.frustumCulled = false; cena.add(estrelas)
+const rol = rolagem(4), num = document.querySelector('.vel strong'), vel = document.querySelector('.vel'), chega = document.querySelector('.chega')
+let mx = 0, my = 0, x = 0, y = 0, deriva = 0
+addEventListener('pointermove', e => { mx = e.clientX / innerWidth - .5; my = e.clientY / innerHeight - .5 })
+quadro((dt, t) => {
+  const p = rol.atualiza(dt), q = trecho(p, 0, .9), ac = q ** 3; deriva += dt * (1 + ac * 90)
+  const z = -(q * 90 + q ** 3 * (FIM - 190)) - Math.sin(t * .3) * .6
+  x = segue(x, mx, 3, dt); y = segue(y, my, 3, dt)
+  camera.position.set(x * 3, -y * 2, z); camera.rotation.set(0, 0, Math.sin(p * 9) * .12); camera.fov = mistura(60, 118, ac); camera.updateProjectionMatrix()
+  // Em velocidade, cada objeto se estica para o fundo e a luz ambiente sobe até ele virar um risco
+  const rastro = ac * 95 + Math.min(9, Math.abs(rol.v) * 26) * (1 - ac); brilho.intensity = .25 + ac * 5
+  for (const c of corpos) {
+    c.fora.visible = c.z - rastro < z + 2 && c.z > z - 150
+    if (!c.fora.visible) continue
+    c.fora.scale.z = 1 + rastro / (2 * c.raio); c.fora.position.z = c.z - rastro / 2
+    if (c.giro) { c.dentro.rotation.y = c.fase + t * c.giro; c.dentro.rotation.x = c.fase + t * c.giro * .6 } else c.dentro.rotation.y = Math.sin(t * .25 + c.fase) * .45
+  }
+  const l = .12 + ac * 46 + Math.abs(rol.v) * 8
+  for (let i = 0; i < NE; i++) { const [a, b, c] = base[i], k = z - 150 + (((c + deriva) % 160) + 160) % 160, j = i * 6; ep[j] = ep[j + 3] = a; ep[j + 1] = ep[j + 4] = b; ep[j + 2] = k; ep[j + 5] = k - l }
+  eg.attributes.position.needsUpdate = true; r.render(cena, camera)
+  num.textContent = (ac * 100).toLocaleString('pt-BR', { maximumFractionDigits: ac < .1 ? 1 : 0 }) + '%'
+  const c = suave(trecho(p, .84, .93)); chega.style.opacity = c; chega.style.visibility = c ? 'visible' : 'hidden'; vel.style.opacity = 1 - c
+  // Clarão branco na chegada, que apaga e devolve o preto do espaço
+  const apaga = trecho(p, .92, .97); chega.style.background = `color-mix(in srgb,#050608 ${apaga * 100}%,#fff)`
+  for (const el of chega.children) el.style.opacity = trecho(p, .95, .985)
+  chega.firstElementChild.style.transform = `scale(${mistura(.2, 1, 1 - (1 - trecho(p, .88, 1)) ** 3)})`
+})
+</script>
+</body>
+</html>

@@ -1,0 +1,38 @@
+@font-face{font-family:Anybody;src:url(../assets/fontes/anybody.woff2) format("woff2");font-weight:100 900;font-stretch:50% 150%;font-display:swap}
+@font-face{font-family:"Albert Sans";src:url(../assets/fontes/albert-sans.woff2) format("woff2");font-weight:300 800;font-display:swap}
+/* Paleta única: espaço preto, luz de estrela e cinzas. Cor só no que é foto, planeta ou produto. */
+:root{--preto:#050608;--painel:#12151c;--grafite:#1b1f29;--linha:#343a47;--cinza:#a9b0bf;--estrela:#f2f4f8;
+  --fundo:var(--preto);--tinta:var(--estrela);--titulo:Anybody,"Arial Narrow",sans-serif;--texto:"Albert Sans",system-ui,sans-serif}
+*{box-sizing:border-box}
+html{background:var(--fundo);color:var(--tinta);font-family:var(--texto);line-height:1.5;-webkit-text-size-adjust:100%;scrollbar-color:var(--tinta) var(--fundo)}
+body{margin:0;overflow-x:clip}
+h1,h2,h3{font-family:var(--titulo);line-height:.98;font-weight:800;font-stretch:120%;letter-spacing:-.02em;text-wrap:balance;margin:0}
+p{margin:0;max-width:62ch}
+img,video,canvas,svg{display:block;max-width:100%}
+a{color:inherit;text-underline-offset:.2em}
+button{font:inherit;color:inherit;cursor:pointer}
+::selection{background:var(--estrela);color:var(--preto)}
+:focus-visible{outline:3px solid var(--estrela);outline-offset:3px}
+.so-leitor{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+.palco{position:fixed;inset:0;width:100%;height:100%;touch-action:pan-y}
+
+/* Barra comum a todas as páginas de efeito */
+.barra{position:fixed;z-index:1000;left:50%;bottom:max(16px,env(safe-area-inset-bottom));transform:translateX(-50%);display:flex;align-items:center;gap:4px;max-width:calc(100vw - 24px);padding:5px;border-radius:14px;border:1px solid var(--linha);background:var(--painel);color:var(--estrela);font:500 15px/1.25 var(--texto);user-select:none}
+.barra a{display:grid;place-items:center;min-width:44px;height:44px;border-radius:10px;text-decoration:none;transition:background .25s}
+.barra a:hover{background:var(--linha)}
+.barra .galeria{padding:0 14px}
+.barra .conta{padding:0 4px 0 12px;border-left:1px solid var(--linha);font:800 17px/1 var(--titulo);font-variant-numeric:tabular-nums;white-space:nowrap;color:var(--estrela)}
+.barra .conta small{font-size:14px;font-weight:600;color:var(--cinza)}
+.barra .prox{background:var(--estrela);color:var(--preto)}
+.barra .prox:hover{background:#fff}
+.estrelas{position:fixed;inset:0;z-index:-1;width:100%;height:100%;pointer-events:none}
+.barra p{padding:0 14px;min-width:0}
+.barra b{display:block;font:700 15px/1.2 var(--titulo);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.barra span{display:block;color:var(--cinza);font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.barra svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+@media(max-width:600px){.barra .galeria{padding:0 10px}.barra p{padding:0 6px}.barra .conta{padding-left:9px}.barra a{min-width:40px}}
+
+/* Aviso de movimento e de erro */
+.aviso{position:fixed;inset:0;z-index:900;display:grid;place-content:center;justify-items:start;gap:18px;padding:24px 24px 100px;background:var(--preto);color:var(--estrela)}
+.aviso h2{font-size:clamp(1.8rem,5vw,3.2rem);max-width:16ch}
+.aviso button{border:0;border-radius:12px;padding:14px 22px;background:var(--estrela);color:var(--preto);font-weight:700}

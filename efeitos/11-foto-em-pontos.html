@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Foto em pontos · Órbita</title>
+<meta name="description" content="Uma foto feita de mais de 90 mil pontos que se espalham e voltam.">
+<link rel="icon" href="../assets/icone.svg">
+<link rel="stylesheet" href="../css/base.css">
+<style>
+:root{--fundo:var(--preto)}
+body{height:100svh;overflow:hidden}
+.palco{touch-action:none;cursor:crosshair}
+.texto{position:fixed;left:5vw;top:6vh;display:grid;gap:14px;pointer-events:none}
+h1{font-size:clamp(2.2rem,5.6vw,5.4rem);font-stretch:140%;max-width:7ch}
+.texto p{max-width:26ch;font-size:1.1rem}
+@media(max-width:900px){.texto{top:20px;gap:6px}h1{max-width:none}}
+</style>
+</head>
+<body>
+<canvas class="palco" aria-label="Foto de Buzz Aldrin na Lua feita de pontos"></canvas>
+<div class="texto"><h1>Buzz em grãos</h1><p id="conta"></p></div>
+<script type="module">
+import { iniciar, quadro, ponteiro, segue } from '../js/base.js'
+import { T, cena3d, textura } from '../js/tres.js'
+await iniciar()
+const im = (await textura('buzz')).image, COL = 312, LIN = Math.round(COL * im.height / im.width), N = COL * LIN
+document.querySelector('#conta').textContent = `${N.toLocaleString('pt-BR')} pontos. Passe o cursor e espalhe.`
+const c = document.createElement('canvas'); c.width = COL; c.height = LIN
+const g = c.getContext('2d', { willReadFrequently: true }); g.drawImage(im, 0, 0, COL, LIN)
+const px = g.getImageData(0, 0, COL, LIN).data
+const cam = new T.OrthographicCamera(-1, 1, 1, -1, -100, 100)
+let lado = 1, passo = 1, dx = 0, dy = 0
+const { r, cena } = cena3d({ aoAjustar(l, a) {
+  cam.left = -l / 2; cam.right = l / 2; cam.top = a / 2; cam.bottom = -a / 2; cam.updateProjectionMatrix()
+  const pe = l < 900
+  lado = pe ? Math.min(l * 1.12, a * .74) : Math.min(a * .97, l * .66); passo = lado / COL
+  dx = pe ? 0 : l * .16; dy = pe ? 0 : 8
+} })
+const casa = new Float32Array(N * 2), pos = new Float32Array(N * 3), vel = new Float32Array(N * 2), cor = new Float32Array(N * 3), tam = new Float32Array(N), leve = new Float32Array(N), C = new T.Color()
+for (let i = 0; i < N; i++) {
+  const x = i % COL, y = Math.floor(i / COL), j = i * 4, lum = (px[j] * .3 + px[j + 1] * .59 + px[j + 2] * .11) / 255
+  // Borda irregular: os pontos rareiam perto do limite da foto
+  const b = Math.min(x, COL - x, y, LIN - y) / 26, some = b < 1 && Math.random() > b
+  casa[i * 2] = x - COL / 2 + (Math.random() - .5) * .5; casa[i * 2 + 1] = LIN / 2 - y + (Math.random() - .5) * .5
+  const a = Math.random() * 6.28, d = 200 + Math.random() * 300
+  pos[i * 3] = Math.cos(a) * d; pos[i * 3 + 1] = Math.sin(a) * d
+  C.setRGB(px[j] / 255, px[j + 1] / 255, px[j + 2] / 255, T.SRGBColorSpace).multiplyScalar(1.12).toArray(cor, i * 3)
+  tam[i] = some ? .3 : .55 + lum * .75; leve[i] = .6 + Math.random() * .8
+}
+const geo = new T.BufferGeometry()
+geo.setAttribute('position', new T.BufferAttribute(pos, 3).setUsage(T.DynamicDrawUsage)); geo.setAttribute('cor', new T.BufferAttribute(cor, 3)); geo.setAttribute('tam', new T.BufferAttribute(tam, 1))
+const u = { px: { value: 1 } }
+const pontos = new T.Points(geo, new T.ShaderMaterial({ uniforms: u,
+  vertexShader: 'attribute vec3 cor;attribute float tam;varying vec3 v;uniform float px;void main(){v=cor;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);gl_PointSize=max(1.,tam*px);}',
+  fragmentShader: `varying vec3 v;void main(){if(length(gl_PointCoord-.5)>.5)discard;gl_FragColor=vec4(v,1.);
+  #include <colorspace_fragment>
+  }` }))
+pontos.frustumCulled = false; cena.add(pontos)
+const p = ponteiro({ passeio: t => [.5 + (innerWidth < 900 ? 0 : .16) + .2 * Math.sin(t * 1.1), .5 + .3 * Math.sin(t * .8 + 1)] })
+let mx = 0, my = 0
+quadro(dt => {
+  p.atualiza(dt)
+  const ax = mx, ay = my
+  mx = segue(mx, ((p.x - .5) * innerWidth - dx) / passo, 20, dt); my = segue(my, ((.5 - p.y) * innerHeight - dy) / passo, 20, dt)
+  // Tudo é calculado em unidades de célula, assim o efeito é igual em qualquer tela
+  const vx = (mx - ax) / dt, vy = (my - ay) / dt, forca = Math.min(1, Math.hypot(vx, vy) / 160), R = 30 + forca * 16, R2 = R * R, atrito = Math.exp(-4.2 * dt)
+  for (let i = 0, a = 0, b = 0; i < N; i++, a += 2, b += 3) {
+    const X = pos[b], Y = pos[b + 1], ex = X - mx, ey = Y - my, d2 = ex * ex + ey * ey
+    let fx = (casa[a] - X) * 22, fy = (casa[a + 1] - Y) * 22
+    if (d2 < R2) { const d = Math.sqrt(d2) + .01, f = (1 - d / R) * 2600 * leve[i]; fx += ex / d * f + vx * 9 * leve[i] * (1 - d / R) - ey / d * f * .35; fy += ey / d * f + vy * 9 * leve[i] * (1 - d / R) + ex / d * f * .35 }
+    const nx = vel[a] = (vel[a] + fx * dt) * atrito, ny = vel[a + 1] = (vel[a + 1] + fy * dt) * atrito
+    pos[b] = X + nx * dt; pos[b + 1] = Y + ny * dt
+  }
+  geo.attributes.position.needsUpdate = true
+  pontos.scale.setScalar(passo); pontos.position.set(dx, dy, 0); u.px.value = passo * r.getPixelRatio() * 1.08
+  r.render(cena, cam)
+})
+</script>
+</body>
+</html>

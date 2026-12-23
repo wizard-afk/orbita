@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Hiperespaço · Órbita</title>
+<meta name="description" content="Um túnel com imagens e textos esticados pelas paredes.">
+<link rel="icon" href="../assets/icone.svg">
+<link rel="stylesheet" href="../css/base.css">
+<style>
+:root{--fundo:#050608}
+body{height:1600vh}
+.texto{position:fixed;inset:0 0 6vh;display:grid;place-content:center;justify-items:center;text-align:center;gap:14px;pointer-events:none;padding:0 6vw;font-size:1.25rem;font-weight:600;text-shadow:0 0 22px #050608,0 1px 6px #050608}
+h1{font-size:clamp(2.2rem,7vw,6rem);font-stretch:150%}
+</style>
+</head>
+<body>
+<canvas class="palco" aria-hidden="true"></canvas>
+<main class="texto"><h1>Hiperespaço</h1><p>Role. Quanto mais rápido, mais tudo estica.</p></main>
+<script type="module">
+import { iniciar, quadro, rolagem, segue, limita, toque } from '../js/base.js'
+import { T, cena3d, texturas, cobre, desenho } from '../js/tres.js'
+await iniciar()
+const R = 6, FUNDO = 170, cores = ['#ffffff', '#a9b0bf', '#dfe6f5', '#8fa4cf', '#ffe9c4', '#ffffff']
+const { r, cena, camera } = cena3d({ fov: 75, fundo: '#050608' })
+cena.fog = new T.Fog('#050608', 20, 120)
+const imgs = await texturas(['carina', 'caranguejo', 'jupiter', 'via-lactea', 'sol', 'cavalo', 'redemoinho', 'chama', 'netuno', 'mancha'])
+const frases = ['MAIS RÁPIDO', 'SEM FREIO', 'LUZ', 'DOBRA', '299.792 KM/S', 'ADIANTE']
+const textos = await Promise.all(frases.map((f, i) => desenho(2048, 256, (g, l, a) => {
+  g.fillStyle = cores[i]; g.textAlign = 'center'; g.textBaseline = 'middle'
+  let t = 250; g.font = `900 ${t}px Anybody`; while (g.measureText(f).width > l - 40) g.font = `900 ${--t}px Anybody`
+  g.setTransform(1, 0, 0, 1.25 * Math.min(1.2, 180 / t), l / 2, a / 2); g.fillText(f, 0, 8)
+})))
+const placas = []
+let s = 3; const acaso = () => (s = s * 16807 % 2147483647) / 2147483647
+// Placa curva colada na parede. u corre pelo comprimento do túnel, v pelo arco.
+function placa(mapa, comp, arco, ang, z, transparente) {
+  // Raios um pouco diferentes: placas que se cruzam ao esticar não brigam pelo mesmo plano
+  const R = 6 - (placas.length % 9) * .05 - (transparente ? .5 : 0)
+  const n = 14, geo = new T.PlaneGeometry(1, 1, 1, n), p = geo.attributes.position
+  for (let i = 0; i < p.count; i++) { const u = p.getX(i), a = p.getY(i) * arco; p.setXYZ(i, Math.cos(a) * R, Math.sin(a) * R, u) }
+  const m = new T.Mesh(geo, new T.MeshBasicMaterial({ map: mapa, side: T.DoubleSide, transparent: transparente, alphaTest: transparente ? .3 : 0 }))
+  m.rotation.z = ang; m.userData = { z, comp }; cena.add(m); return m
+}
+const voltas = 6, aneis = 11
+for (let k = 0; k < aneis; k++) for (let j = 0; j < voltas; j++) {
+  const ang = (j + (k % 2) * .5) / voltas * Math.PI * 2, z = (k + (j % 3) * .22) * FUNDO / aneis, i = k * voltas + j
+  if ((j + k) % 3 === 2) placas.push(placa(textos[i % textos.length], 14, .42, ang, z, true))
+  else placas.push(placa(cobre(imgs[(i * 7 + k) % imgs.length], 1.9), 8 + acaso() * 4, .82, ang, z, false))
+}
+const QTD = toque ? 260 : 520, riscos = new T.InstancedMesh(new T.BoxGeometry(.028, .028, 1), new T.MeshBasicMaterial(), QTD), dados = [], M = new T.Matrix4(), c = new T.Color()
+for (let i = 0; i < QTD; i++) { const a = acaso() * 6.283, d = R * (.93 + acaso() * .06); dados.push([Math.cos(a) * d, Math.sin(a) * d, acaso() * FUNDO, 1 + acaso() * 5]); riscos.setColorAt(i, c.set(cores[i % 6])) }
+riscos.frustumCulled = false; cena.add(riscos)
+const rol = rolagem(4), texto = document.querySelector('.texto')
+let anda = 0, estica = 0, mx = 0, my = 0, x = 0, y = 0
+addEventListener('pointermove', e => { mx = e.clientX / innerWidth - .5; my = e.clientY / innerHeight - .5 })
+quadro((dt, t) => {
+  const p = rol.atualiza(dt), vel = rol.v * 1500
+  anda += (7 + vel) * dt
+  estica = segue(estica, limita(Math.abs(vel) / 190), 5, dt)
+  const volta = z => ((z - anda) % FUNDO + FUNDO) % FUNDO
+  for (const m of placas) { const u = m.userData; m.position.z = 14 - volta(u.z); m.scale.z = u.comp * (1 + estica * 3.4) }
+  dados.forEach(([a, b, z, l], i) => { M.makeScale(1, 1, l * (1 + estica * 8)).setPosition(a, b, 14 - volta(z)); riscos.setMatrixAt(i, M) })
+  riscos.instanceMatrix.needsUpdate = true
+  x = segue(x, mx, 3, dt); y = segue(y, my, 3, dt)
+  camera.fov = 75 + estica * 38; camera.updateProjectionMatrix()
+  camera.position.set(Math.sin(t * .4) * .8 + x * 2.4, Math.cos(t * .33) * .7 - y * 2.4, 0)
+  camera.rotation.set(-y * .16, -x * .2, anda * .0016 + Math.sin(t * .2) * .1)
+  texto.style.opacity = 1 - limita(p * 45); texto.style.transform = `scale(${1 + p * 30})`
+  r.render(cena, camera)
+})
+</script>
+</body>
+</html>

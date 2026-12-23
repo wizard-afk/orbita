@@ -1,0 +1,156 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Planta revelada · Órbita</title>
+<meta name="description" content="O cursor apaga o desenho técnico e mostra a casa pronta.">
+<link rel="icon" href="../assets/icone.svg">
+<link rel="stylesheet" href="../css/base.css">
+<style>
+:root{--fundo:#0b0e15;--tinta:#fff}
+body{height:100svh;overflow:hidden}
+.palco{touch-action:none;cursor:none}
+.texto{position:fixed;left:5vw;top:5vh;display:grid;gap:12px;pointer-events:none;text-shadow:0 1px 18px #0008}
+h1{font-size:clamp(2.2rem,5.4vw,5rem);font-stretch:140%;max-width:9ch}
+.texto p{max-width:28ch;font-size:1.1rem}
+.de-novo{position:fixed;right:5vw;top:5vh;border:0;border-radius:12px;padding:13px 20px;background:var(--estrela);color:var(--preto);font-weight:700;opacity:0;visibility:hidden;transition:opacity .4s,visibility .4s}
+.de-novo.ve{opacity:1;visibility:visible}
+.borracha{position:fixed;left:0;top:0;width:54px;height:54px;margin:-27px;border:2px solid #fff;border-radius:50%;pointer-events:none}
+@media(max-width:700px){.de-novo{top:auto;bottom:88px;right:50%;translate:50%}}
+</style>
+</head>
+<body>
+<canvas class="palco" aria-label="Planta de uma casa em Marte. Ao apagar o desenho aparece a casa pronta."></canvas>
+<div class="borracha" aria-hidden="true"></div>
+<div class="texto"><h1>Casa em Marte</h1><p>Apague a planta para ver a obra pronta.</p></div>
+<button class="de-novo">Desenhar a planta de novo</button>
+<script type="module">
+import { iniciar, quadro, ponteiro, segue } from '../js/base.js'
+import { T, cena3d, desenho } from '../js/tres.js'
+import { RoundedBoxGeometry } from '../vendor/three.min.js'
+await iniciar()
+const { r, camera } = cena3d({ fov: 30, sombras: true, dpr: 1.75, aoAjustar(l, a, c) { const pe = l < a; c.position.set(pe ? 0 : 1, pe ? 40 : 21, pe ? 24 : 16); c.lookAt(pe ? 0 : -1.6, 0, pe ? .5 : .2) } })
+const pronta = new T.Scene(), planta = new T.Scene()
+pronta.background = new T.Color('#c4552d'); planta.background = new T.Color('#0b0e15')
+const papelLiso = new T.MeshBasicMaterial({ color: '#0b0e15', polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 }), papelClaro = papelLiso.clone(); papelClaro.color.set('#232936')
+const linha = new T.LineBasicMaterial({ color: '#ffffff' }), linhaFina = new T.LineBasicMaterial({ color: '#8d95a6' })
+const mats = {}, mat = (c, o = {}) => mats[c + JSON.stringify(o)] ??= new T.MeshStandardMaterial({ color: c, roughness: .8, ...o })
+// Toda peça entra nas duas cenas: pintada na casa pronta, só em linhas na planta
+function peca(geo, x, y, z, m, { ry = 0, rx = 0, rz = 0, parede = false, soCasa = false } = {}) {
+  const a = new T.Mesh(geo, m); a.position.set(x, y, z); a.rotation.set(rx, ry, rz); a.castShadow = !m.transparent; a.receiveShadow = true; pronta.add(a)
+  if (soCasa) return a
+  const b = new T.Mesh(geo, parede ? papelClaro : papelLiso); b.position.copy(a.position); b.rotation.copy(a.rotation)
+  b.add(new T.LineSegments(new T.EdgesGeometry(geo, 28), parede ? linha : linhaFina)); planta.add(b); return a
+}
+const caixa = (x, z, l, p, a, cor, y = 0, o = {}) => peca(o.r ? new RoundedBoxGeometry(l, a, p, 3, Math.min(o.r, l / 2, p / 2, a / 2)) : new T.BoxGeometry(l, a, p), x, y + a / 2, z, typeof cor === 'string' ? mat(cor) : cor, o)
+const cil = (x, z, raio, a, cor, y = 0, o = {}) => peca(new T.CylinderGeometry(o.topo ?? raio, raio, a, o.n ?? 28), x, y + a / 2, z, typeof cor === 'string' ? mat(cor) : cor, o)
+
+// Pisos: x de -7 a 7, z de -5 a 5
+const madeira = await desenho(1024, 1024, (g, l, a) => { for (let i = 0; i < 16; i++) for (let j = -1; j < 5; j++) { const k = (i * 7 + j * 13) % 6; g.fillStyle = ['#b98352', '#c08c5a', '#ad7848', '#c69463', '#b47f4e', '#bc8856'][Math.abs(k)]; g.fillRect(j * 256 + (i % 3) * 85, i * 64, 254, 62) } })
+const ladrilho = await desenho(512, 512, (g, l, a) => { g.fillStyle = '#d5e6e4'; g.fillRect(0, 0, l, a); g.fillStyle = '#9fcfcb'; for (let i = 0; i < 8; i++) for (let j = 0; j < 8; j++) if ((i + j) % 2) g.fillRect(i * 64, j * 64, 64, 64) })
+const piso = (x, z, l, p, m) => { const t = m.clone(); t.wrapS = t.wrapT = T.RepeatWrapping; t.repeat.set(l / 5, p / 5); caixa(x, z, l, p, .08, new T.MeshStandardMaterial({ map: t, roughness: .7 }), -.02) }
+caixa(0, 0, 14.6, 10.6, .3, '#e9e6f2', -.32)
+piso(-3, 2, 8, 6, madeira); piso(-4.5, -3, 5, 4, madeira); piso(-.5, -3, 3, 4, ladrilho); piso(4, 3, 6, 4, ladrilho)
+caixa(4, -2, 6, 6, .08, '#6a4a35', -.02)
+// Paredes: [x1, z1, x2, z2], já com os vãos das portas
+const H = 1.7, E = .2, parede = mat('#f4f1fa')
+for (const [a, b, c, d, h = H] of [[-7,-5,-5.6,-5],[-5.6,-5,-3.4,-5,.6],[-3.4,-5,1,-5],[1,-5,7,-5,.35],[-7,5,-6.4,5],[-6.4,5,-2.4,5,.45],[-2.4,5,-1.6,5],[-.4,5,1,5],[1,5,2,5],[2,5,5.6,5,.8],[5.6,5,7,5],[-7,-5,-7,5],[7,-5,7,1,.35],[7,1,7,5],[-7,-1,-4,-1],[-3,-1,-.6,-1],[.3,-1,1,-1],[-2,-5,-2,-1],[1,-5,1,-.6],[1,.6,1,2.2],[1,4,1,5],[1,1,2.6,1],[3.8,1,7,1]])
+  caixa((a + c) / 2, (b + d) / 2, Math.abs(c - a) + E, Math.abs(d - b) + E, h, parede, 0, { parede: true })
+const vidro = new T.MeshPhysicalMaterial({ color: '#bfeeff', transparent: true, opacity: .22, roughness: .05, depthWrite: false })
+for (const [x, z, l, p, a, y] of [[-4.5,-5,2.2,.06,1.1,.6],[-4.4,5,4,.06,1.25,.45],[3.8,5,3.6,.06,.9,.8],[4,-5,6,.06,1.6,.35],[7,-2,.06,6,1.6,.35]]) caixa(x, z, l, p, a, vidro, y)
+// Sala
+caixa(-3.6, 2.3, 4.4, 3, .03, '#3a4252', .06)
+caixa(-3.6, 3.75, 3.4, .95, .42, '#a9472c', .06, { r: .12 }); caixa(-3.6, 4.15, 3.4, .28, .85, '#a9472c', .06, { r: .12 })
+caixa(-5.2, 3.7, .28, 1, .62, '#a9472c', .06, { r: .1 }); caixa(-2, 3.7, .28, 1, .62, '#a9472c', .06, { r: .1 })
+caixa(-4.4, 3.7, .7, .3, .45, '#d9c08f', .4, { r: .12, rx: -.25 }); caixa(-2.8, 3.7, .7, .3, .45, '#c9ccd4', .4, { r: .12, rx: -.25 })
+cil(-3.6, 2.2, .75, .08, '#8a5a35', .42); cil(-3.6, 2.2, .1, .4, '#1b1f29', .05); cil(-3.4, 2.1, .1, .16, '#a9cfd6', .5)
+caixa(-3.6, -.6, 3, .42, .45, '#8a5a35', .05); caixa(-3.6, -.72, 2, .08, 1, '#1b1f29', .55)
+cil(-6.3, 1, .42, .5, '#d9c08f', .05, { topo: .5 }); cil(-6.3, 4.3, .22, .36, '#a9cfd6', .05, { topo: .28 })
+// Mesa de jantar
+caixa(-.5, 1.6, 1.3, 2.4, .08, '#a86d3f', .74, { r: .04 }); for (const x of [-1, 0]) for (const z of [.6, 2.6]) caixa(x, z, .08, .08, .72, '#1b1f29', .05)
+for (const z of [.95, 2.15]) for (const [x, k] of [[-1.55, -1], [.5, 1]]) { caixa(x, z, .5, .5, .07, '#4a5160', .46, { r: .03 }); caixa(x + k * .23, z, .06, .5, .5, '#4a5160', .5, { r: .03 }); cil(x, z, .05, .42, '#1b1f29', .05) }
+cil(-.5, 1.6, .24, .1, '#c9ccd4', .82, { topo: .3 })
+// Quarto
+caixa(-4.7, -3.2, 2.1, 2.6, .38, '#8a5a35', .05); caixa(-4.7, -3.1, 2, 2.4, .26, '#f4f1fa', .4, { r: .1 }); caixa(-4.7, -2.55, 2.08, 1.4, .3, '#d9c08f', .41, { r: .1 })
+for (const x of [-5.2, -4.2]) caixa(x, -3.95, .75, .45, .18, '#fff', .64, { r: .08 })
+caixa(-4.7, -4.5, 2.3, .12, 1, '#8a5a35', .05); for (const x of [-6.2, -3.2]) { caixa(x, -4.2, .5, .5, .5, '#a86d3f', .05); cil(x, -4.2, .12, .3, '#fff3cf', .6, { topo: .17 }) }
+caixa(-6.55, -2, .6, 1.6, 1.5, '#a9cfd6', .05)
+// Banheiro
+caixa(-1.4, -3.6, .85, 2.1, .55, '#fff', .05, { r: .2 }); caixa(-1.4, -3.6, .6, 1.8, .06, '#7fc8ee', .56, { r: .02 })
+caixa(.55, -4.3, .55, 1, .75, '#8a5a35', .05); cil(.55, -4.3, .2, .08, '#fff', .8, { topo: .27 }); cil(.5, -2.6, .24, .4, '#fff', .05, { topo: .28 }); caixa(.8, -2.6, .22, .55, .8, '#fff', .05, { r: .06 })
+// Cozinha
+caixa(4.6, 4.55, 4.4, .7, .82, '#3a4252', .05); caixa(4.6, 4.55, 4.5, .76, .06, '#f4f1fa', .87); caixa(6.55, 2.9, .7, 2.6, .82, '#3a4252', .05); caixa(6.55, 2.9, .76, 2.6, .06, '#f4f1fa', .87); caixa(6.5, 1.55, .8, .75, 1.6, '#d5d7de', .05, { r: .06 })
+caixa(4.2, 4.55, .8, .45, .05, '#7d8794', .92); for (const [x, z] of [[6.4, 2.6], [6.7, 2.6], [6.4, 3], [6.7, 3]]) cil(x, z, .1, .03, '#1b1f29', .93)
+caixa(3.6, 2.7, 2.1, .85, .85, '#d9c08f', .05, { r: .05 }); caixa(3.6, 2.7, 2.3, 1.05, .06, '#f4f1fa', .9); for (const x of [2.9, 3.6, 4.3]) cil(x, 1.85, .19, .08, '#a9472c', .6), cil(x, 1.85, .04, .55, '#1b1f29', .05)
+// Estufa
+const folha = ['#2f8f4e', '#47a85a', '#1f6f45', '#76b947'], acaso = (s => () => (s = s * 16807 % 2147483647) / 2147483647)(11)
+for (const x of [2.1, 3.7, 5.3]) { caixa(x, -2.3, .95, 4.4, .4, '#a86d3f', .05); caixa(x, -2.3, .8, 4.25, .05, '#3d2618', .43)
+  for (let i = 0; i < 9; i++) { const z = -4.2 + i * .47, s = .19 + acaso() * .12; peca(new T.IcosahedronGeometry(s, 1), x - .18 + acaso() * .1, .5 + s * .7, z, mat(folha[i % 4], { flatShading: true })); peca(new T.IcosahedronGeometry(s * .8, 1), x + .2, .5 + s * .6, z + .1, mat(folha[(i + 2) % 4], { flatShading: true })); if (i % 2) peca(new T.SphereGeometry(.07, 10, 8), x + .05, .62 + s, z + .12, mat(x > 4 ? '#d9c08f' : '#a9472c'), { soCasa: true }) } }
+cil(6.45, -4.3, .3, .5, '#c9ccd4', .05, { topo: .4 }); for (let i = 0; i < 7; i++) peca(new T.ConeGeometry(.13, 1.3, 5), 6.45 + Math.cos(i * .9) * .25, 1.05, -4.3 + Math.sin(i * .9) * .25, mat(folha[i % 4], { flatShading: true }), { rz: -Math.cos(i * .9) * .5, rx: Math.sin(i * .9) * .5 })
+// Lado de fora
+for (const x of [-9.6, -8.4]) for (const z of [-3.4, -1.2]) { caixa(x, z, 1.05, 1.9, .06, mat('#1c2640', { metalness: .5, roughness: .25 }), .7, { rx: .4 }); cil(x, z, .05, .8, '#d5d7de', 0) }
+cil(9.4, 2.4, 1, 1.5, '#f4f1fa', 0); cil(9.4, 2.4, .8, .25, '#a9472c', 1.5, { topo: .3 }); caixa(8, 2.4, 1.9, .25, .25, '#d5d7de', .3)
+caixa(-1, 6.1, 1.6, 1.7, .12, '#e9e6f2', -.1)
+for (let i = 0; i < 90; i++) { const x = (acaso() - .5) * 44, z = (acaso() - .5) * 34; if (Math.abs(x) < 11.5 && Math.abs(z) < 7) continue; const s = .1 + acaso() ** 3 * .8; peca(new T.DodecahedronGeometry(s), x, s * .2, z, mat(i % 2 ? '#a5431f' : '#8f3a1c', { flatShading: true }), { ry: acaso() * 6, rx: acaso() * 3, soCasa: true }) }
+const areia = await desenho(1024, 1024, (g, l, a) => { g.fillStyle = '#c4552d'; g.fillRect(0, 0, l, a); for (let i = 0; i < 5200; i++) { g.fillStyle = ['#b64c26', '#d0643a', '#aa4522', '#cb5c33'][i % 4]; g.globalAlpha = .3; g.beginPath(); g.ellipse(acaso() * l, acaso() * a, 2 + acaso() * 16, 1 + acaso() * 3, .15, 0, 7); g.fill() } })
+const chao = new T.Mesh(new T.PlaneGeometry(90, 90), new T.MeshStandardMaterial({ map: areia, roughness: 1 })); chao.rotation.x = -Math.PI / 2; chao.position.y = -.12; chao.receiveShadow = true; pronta.add(chao)
+// Papel da planta: malha, cotas e nomes dos cômodos
+const papel = await desenho(4096, 4096, (g, l) => {
+  const u = l / 40, X = x => l / 2 + x * u, Z = z => l / 2 + z * u
+  g.fillStyle = '#0b0e15'; g.fillRect(0, 0, l, l)
+  for (let i = 0; i <= 80; i++) { g.strokeStyle = i % 2 ? '#171b25' : '#252b38'; g.lineWidth = 3; g.beginPath(); g.moveTo(i * u / 2, 0); g.lineTo(i * u / 2, l); g.moveTo(0, i * u / 2); g.lineTo(l, i * u / 2); g.stroke() }
+  g.strokeStyle = g.fillStyle = '#fff'; g.lineWidth = 5; g.font = '700 58px Anybody'; g.textAlign = 'center'
+  const cota = (x1, z1, x2, z2, txt) => { g.beginPath(); g.moveTo(X(x1), Z(z1)); g.lineTo(X(x2), Z(z2)); for (const [x, z] of [[x1, z1], [x2, z2]]) { g.moveTo(X(x) - 18, Z(z) + 18); g.lineTo(X(x) + 18, Z(z) - 18) } g.stroke(); g.save(); g.translate(X((x1 + x2) / 2), Z((z1 + z2) / 2)); if (x1 === x2) g.rotate(-Math.PI / 2); g.fillText(txt, 0, -20); g.restore() }
+  cota(-7, 7.6, 1, 7.6, '8,00 m'); cota(1, 7.6, 7, 7.6, '6,00 m'); cota(-11.4, -5, -11.4, 5, '10,00 m')
+})
+const folhaP = new T.Mesh(new T.PlaneGeometry(40, 40), new T.MeshBasicMaterial({ map: papel })); folhaP.rotation.x = -Math.PI / 2; folhaP.position.y = -.35; planta.add(folhaP)
+const nomes = [['SALA', -5.6, 1.9], ['QUARTO', -4.5, -1.45], ['BANHO', -.5, -1.5], ['COZINHA', 2.1, 3.6], ['ESTUFA', 4, .45]]
+for (const [n, x, z] of nomes) { const t = await desenho(512, 128, g => { g.fillStyle = '#fff'; g.font = '800 66px Anybody'; g.textAlign = 'center'; g.fillText(n, 256, 88) }); const m = new T.Mesh(new T.PlaneGeometry(2.3, .58), new T.MeshBasicMaterial({ map: t, transparent: true, depthTest: false })); m.rotation.x = -Math.PI / 2; m.position.set(x, .2, z); m.renderOrder = 9; planta.add(m) }
+// Luz de fim de tarde
+pronta.add(new T.HemisphereLight('#ffe9dc', '#9a3d1e', 1.5))
+const sol = new T.DirectionalLight('#ffe2bd', 3.4); sol.position.set(-12, 15, 7); sol.castShadow = true; sol.shadow.mapSize.set(2048, 2048); sol.shadow.bias = -.0006; sol.shadow.normalBias = .03
+Object.assign(sol.shadow.camera, { left: -15, right: 15, top: 13, bottom: -13, near: 1, far: 50 }); pronta.add(sol)
+
+const alvo = () => new T.WebGLRenderTarget(4, 4, { type: T.HalfFloatType, samples: 4 }), rtA = alvo(), rtB = alvo()
+const mc = document.createElement('canvas'), g = mc.getContext('2d', { willReadFrequently: true }), mt = new T.CanvasTexture(mc)
+let limpo = 0, feito = false
+const limpa = () => { mc.width = 512; mc.height = Math.round(512 * innerHeight / innerWidth); g.fillStyle = '#000'; g.fillRect(0, 0, 512, mc.height); mt.dispose(); mt.needsUpdate = true; feito = false; limpo = 0; botao.classList.remove('ve') }
+const ajusta = () => { const v = r.getDrawingBufferSize(new T.Vector2()); rtA.setSize(v.x, v.y); rtB.setSize(v.x, v.y); limpa()
+  // As duas cenas são paradas: basta desenhar uma vez por tamanho de janela
+  r.setRenderTarget(rtA); r.render(planta, camera); r.setRenderTarget(rtB); r.render(pronta, camera); r.setRenderTarget(null) }
+const botao = document.querySelector('.de-novo'); botao.onclick = limpa
+ajusta(); addEventListener('resize', ajusta)
+const junta = new T.ShaderMaterial({ depthTest: false, uniforms: { a: { value: rtA.texture }, b: { value: rtB.texture }, m: { value: mt }, tudo: { value: 0 } },
+  vertexShader: 'varying vec2 v;void main(){v=uv;gl_Position=vec4(position.xy,0.,1.);}',
+  fragmentShader: `varying vec2 v;uniform sampler2D a,b,m;uniform float tudo;
+  float h(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5);}
+  float n(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h(i),h(i+vec2(1,0)),f.x),mix(h(i+vec2(0,1)),h(i+vec2(1,1)),f.x),f.y);}
+  void main(){float r=n(gl_FragCoord.xy*.045)*.6+n(gl_FragCoord.xy*.3)*.4;
+    float k=texture2D(m,v).r+tudo*1.5*(1.-.3*r);float c=smoothstep(.3,.46,k-(r-.5)*.34);
+    vec3 x=texture2D(a,v).rgb;x=mix(x,vec3(.75,.78,.85),smoothstep(.12,.3,k-(r-.5)*.3)*(1.-c)*.55);
+    gl_FragColor=vec4(mix(x,texture2D(b,v).rgb,c),1.);
+    #include <colorspace_fragment>
+  }` })
+const quad = new T.Mesh(new T.PlaneGeometry(2, 2), junta), tela = new T.Scene(); quad.frustumCulled = false; tela.add(quad)
+const p = ponteiro({ espera: 98, // passeia só até o primeiro toque: depois disso o anel fica com o cursor
+   passeio: t => [.5 + .4 * Math.sin(t * 1.7), .5 + .36 * Math.sin(t * .47)] }), borracha = document.querySelector('.borracha')
+let ux = .5, uy = .5, conta = 0
+quadro((dt, t) => {
+  p.atualiza(dt)
+  const x = segue(ux, p.x, 22, dt), y = segue(uy, p.y, 22, dt), a = mc.height, raio = Math.max(26, 512 * .058)
+  borracha.style.transform = `translate(${x * innerWidth}px,${y * innerHeight}px)`; borracha.style.opacity = feito ? 0 : 1
+  if (!feito && Math.hypot(x - ux, y - uy) > .0008) {
+    const passos = Math.ceil(Math.hypot((x - ux) * 512, (y - uy) * a) / 8)
+    for (let i = 1; i <= passos; i++) { const cx = (ux + (x - ux) * i / passos) * 512, cy = (uy + (y - uy) * i / passos) * a, s = g.createRadialGradient(cx, cy, raio * .35, cx, cy, raio); s.addColorStop(0, '#fff'); s.addColorStop(1, '#fff0'); g.fillStyle = s; g.fillRect(cx - raio, cy - raio, raio * 2, raio * 2) }
+    mt.needsUpdate = true
+  }
+  ux = x; uy = y
+  r.domElement.style.cursor = feito ? 'default' : 'none'
+  if (!feito && ++conta % 30 === 0) { const d = g.getImageData(0, 0, 512, a).data; let s = 0, q = 0; for (let i = 0; i < d.length; i += 4 * 37) { q++; if (d[i] > 120) s++ } if (s / q > .62) { feito = true; botao.classList.add('ve') } }
+  limpo = segue(limpo, feito ? 1 : 0, feito ? 2 : 12, dt); junta.uniforms.tudo.value = limpo
+  r.render(tela, camera)
+})
+</script>
+</body>
+</html>

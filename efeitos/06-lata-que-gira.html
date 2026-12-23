@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Lata que gira · Órbita</title>
+<meta name="description" content="A rolagem gira a lata em 3D e troca o rótulo a cada meia volta.">
+<link rel="icon" href="../assets/icone.svg">
+<link rel="stylesheet" href="../css/base.css">
+<style>
+:root{--fundo:var(--preto)}
+body{height:800vh}
+.nome{position:fixed;inset:0 0 6vh;display:grid;place-items:center;font:900 20vw/.8 var(--titulo);font-stretch:var(--l,100%);letter-spacing:-.04em;white-space:nowrap;overflow:hidden}
+.ficha{position:fixed;left:6vw;bottom:max(110px,14vh);max-width:25ch;font-size:clamp(1.05rem,1.5vw,1.35rem);font-weight:500}
+@media(max-width:700px){.ficha{bottom:92px;right:6vw}.nome{inset:0 0 76vh}}
+</style>
+</head>
+<body>
+<div class="nome" aria-hidden="true"></div>
+<canvas class="palco" aria-hidden="true"></canvas>
+<main><h1 class="so-leitor">Seis latas, uma para cada mundo</h1><p class="ficha" aria-live="polite"></p></main>
+<script type="module">
+import { iniciar, quadro, rolagem, segue } from '../js/base.js'
+import { T, cena3d, texturas, desenho } from '../js/tres.js'
+import { RoomEnvironment } from '../vendor/three.min.js'
+await iniciar()
+const sabores = [
+  ['Júpiter','r-jupiter','#b5573a','#fff','Laranja sanguínea. Com gás, porque Júpiter é quase só isso.',112],
+  ['Netuno','r-netuno','#2f55b8','#fff','Hortelã gelada, para dias de 200 graus negativos.',112],
+  ['Terra','r-terra','#eceef2','#050608','Goiaba. A única da linha com água líquida de sobra.',132],
+  ['Saturno','r-saturno','#cdb07a','#050608','Limão com gelo, muito gelo: é disso que são os anéis.',104],
+  ['Plutão','r-plutao','#2a2e38','#fff','Coco. Pequena, mas a gente continua gostando.',118],
+  ['Io','r-io','#c7b23c','#050608','Maracujá ardido, da lua com mais vulcões ativos.',150],
+]
+const imgs = await texturas(sabores.map(s => s[1]))
+const rotulos = await Promise.all(sabores.map(([nome, , cor, tinta], i) => desenho(1024, 1100, (g, l, a) => {
+  g.fillStyle = cor; g.fillRect(0, 0, l, a); g.fillStyle = tinta
+  const im = imgs[i].image, w = nome === 'Saturno' ? 720 : 500, h = w * im.height / im.width
+  g.drawImage(im, (l - w) / 2, 330 + (500 - h) / 2, w, h)
+  g.textAlign = 'center'; g.font = '900 60px Anybody'; g.fillText('ÓRBITA', l / 2, 120)
+  let t = 190; g.font = `900 ${t}px Anybody`; while (g.measureText(nome).width > 640) g.font = `900 ${--t}px Anybody`
+  g.fillText(nome, l / 2, 310)
+  g.font = '600 38px "Albert Sans"'; g.fillText('água com gás e sabor', l / 2, 920); g.fillText('350 ml', l / 2, 976)
+  g.fillRect(0, 1040, l, 14); g.fillRect(0, 30, l, 14)
+})))
+const { r, cena, camera } = cena3d({ fov: 28, aoAjustar(l, a, c) { const pe = l < a; c.position.set(0, .1, pe ? 14 : 9.4); c.lookAt(0, pe ? .25 : -.25, 0) } })
+r.toneMapping = T.ACESFilmicToneMapping; r.toneMappingExposure = 1.05
+cena.environment = new T.PMREMGenerator(r).fromScene(new RoomEnvironment(), .04).texture; cena.environmentIntensity = .75
+const luz = new T.DirectionalLight('#fff', 1.6); luz.position.set(3, 4, 6); cena.add(luz)
+const lata = new T.Group(); cena.add(lata)
+const metal = new T.MeshStandardMaterial({ color: '#d5d7de', metalness: 1, roughness: .24 })
+const perfil = pts => pts.map(([x, y]) => new T.Vector2(x, y))
+lata.add(new T.Mesh(new T.LatheGeometry(perfil([[1, 1.52], [.985, 1.6], [.9, 1.75], [.865, 1.79], [.865, 1.83], [.9, 1.85], [.9, 1.88], [.86, 1.89], [.83, 1.86], [.81, 1.77], [0, 1.77]]), 96), metal))
+lata.add(new T.Mesh(new T.LatheGeometry(perfil([[0, -1.7], [.6, -1.7], [.72, -1.82], [.78, -1.82], [.86, -1.72], [.985, -1.58], [1, -1.5]]), 96), metal))
+const anel = new T.Mesh(new T.TorusGeometry(.17, .035, 12, 40), metal); anel.rotation.x = Math.PI / 2; anel.scale.set(1, 1.35, 1); anel.position.set(0, 1.81, .2); lata.add(anel)
+const lados = [0, 1].map(i => {
+  const m = new T.Mesh(new T.CylinderGeometry(1, 1, 3.06, 96, 1, true, -Math.PI / 2 + i * Math.PI, Math.PI), new T.MeshPhysicalMaterial({ map: rotulos[i], metalness: .25, roughness: .34, clearcoat: .6, clearcoatRoughness: .2 }))
+  m.position.y = .01; lata.add(m); return m
+})
+// Gotas de condensação
+const gotas = new T.InstancedMesh(new T.SphereGeometry(1, 8, 6), new T.MeshPhysicalMaterial({ color: '#fff', roughness: .02, transparent: true, opacity: .38, clearcoat: 1 }), 320), M = new T.Matrix4()
+for (let i = 0; i < 320; i++) { const a = Math.random() * 6.283, s = .006 + Math.random() ** 3 * .022; M.makeRotationY(a).setPosition(Math.sin(a) * 1.003, (Math.random() - .5) * 3, Math.cos(a) * 1.003).scale(new T.Vector3(s, s * 1.25, s * .5)); gotas.setMatrixAt(i, M) }
+lata.add(gotas)
+const nome = document.querySelector('.nome'), ficha = document.querySelector('.ficha'), rol = rolagem(5)
+let atual = -1, inclina = 0
+// O nome ocupa quase toda a largura, seja curto ou comprido
+function ajustaNome() {
+  nome.style.setProperty('--l', sabores[atual][5] + '%'); nome.style.fontSize = '100px'
+  const faixa = document.createRange(); faixa.selectNodeContents(nome)
+  nome.style.fontSize = Math.min(100 * innerWidth * .92 / faixa.getBoundingClientRect().width, innerHeight * .62) + 'px'
+}
+await document.fonts.load('900 100px Anybody')
+addEventListener('resize', ajustaNome)
+quadro((dt, t) => {
+  const meia = rol.atualiza(dt) * (sabores.length - 1), n = Math.floor(meia + 1e-4)
+  // Encaixa: o rótulo descansa de frente e a virada acontece no meio do trecho
+  const f = meia - n, giro = (n + (f < .5 ? 4 * f ** 3 : 1 - (2 - 2 * f) ** 3 / 2)) * Math.PI
+  lata.rotation.y = -giro + Math.sin(t * .8) * .06
+  // A metade que está atrás recebe o próximo rótulo sem ninguém ver
+  const poe = (m, i) => { const x = rotulos[Math.min(i, sabores.length - 1)]; if (m.material.map !== x) m.material.map = x }
+  poe(lados[n % 2], n); poe(lados[(n + 1) % 2], n + 1)
+  inclina = segue(inclina, rol.v * 1.6, 6, dt)
+  lata.rotation.z = .1 + inclina; lata.position.y = Math.sin(t * 1.1) * .05 - .1
+  const s = Math.round(meia)
+  if (s !== atual) { atual = s; nome.textContent = sabores[s][0]; ajustaNome(); ficha.textContent = sabores[s][4] }
+  const k = Math.abs(meia - s) * 2; nome.style.transform = `translateX(${(s - meia) * 60}vw)`; nome.style.opacity = 1 - k ** 3
+  r.render(cena, camera)
+})
+</script>
+</body>
+</html>

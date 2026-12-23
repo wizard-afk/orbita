@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Gênio · Órbita</title>
+<meta name="description" content="Os cards se espremem como uma janela do Mac sendo minimizada.">
+<link rel="icon" href="../assets/icone.svg">
+<link rel="stylesheet" href="../css/base.css">
+<style>
+:root{--fundo:var(--preto)}
+header{height:78vh;padding:14vh 6vw 0;display:grid;align-content:start;gap:22px}
+h1{font-size:clamp(3rem,12vw,11rem);font-stretch:150%;font-weight:900}
+header p{font-size:1.25rem;max-width:36ch}
+.palco{pointer-events:none}
+ul{list-style:none;margin:0;padding:0 8vw 40vh;display:grid;gap:9vh}
+li{width:min(66vw,96vh);aspect-ratio:16/10}
+li:nth-child(even){justify-self:end}
+@media(max-width:700px){li{width:80vw}}
+</style>
+</head>
+<body>
+<canvas class="palco" aria-hidden="true"></canvas>
+<main><header><h1>Gênio</h1><p>Role rápido: as janelas entram na garrafa. Pare e elas voltam inteiras.</p></header><ul></ul></main>
+<script type="module">
+import { iniciar, quadro, segue, limita } from '../js/base.js'
+import { T, cena3d, texturas, desenho } from '../js/tres.js'
+await iniciar()
+const itens = [['terra-nasce','Terra nascendo'],['caranguejo','Nebulosa do Caranguejo'],['curiosity','Autorretrato do Curiosity'],['mancha','Grande Mancha Vermelha'],['cavalo','Cabeça de Cavalo'],['mccandless','Passeio sem cabo'],['redemoinho','Galáxia do Redemoinho']]
+const ul = document.querySelector('ul')
+ul.innerHTML = itens.map(i => `<li><span class="so-leitor">${i[1]}</span></li>`).join('')
+const imgs = await texturas(itens.map(i => i[0]))
+const cam = new T.OrthographicCamera(-1, 1, 1, -1, -10, 10)
+const { r, cena } = cena3d({ aoAjustar(l, a) { cam.left = -l / 2; cam.right = l / 2; cam.top = a / 2; cam.bottom = -a / 2; cam.updateProjectionMatrix() } })
+const geo = new T.PlaneGeometry(1, 1, 24, 60), comum = { alt: { value: 1 }, larg: { value: 1 }, forca: { value: 0 }, lado: { value: 1 } }
+const cards = await Promise.all(itens.map(async ([, nome], i) => {
+  const im = imgs[i].image
+  const t = await desenho(1280, 800, (g, l, a) => {
+    const barra = 92
+    g.beginPath(); g.roundRect(0, 0, l, a, 34); g.clip()
+    g.fillStyle = '#1b1f29'; g.fillRect(0, 0, l, a)
+    g.fillStyle = '#f2f4f8'; for (let k = 0; k < 3; k++) { g.beginPath(); g.arc(52 + k * 38, barra / 2, 11, 0, 7); g.fill() }
+    g.font = '700 36px Anybody'; g.textBaseline = 'middle'; g.fillText(nome, 180, barra / 2 + 2)
+    const e = Math.max(l / im.width, (a - barra) / im.height), w = im.width * e, h = im.height * e
+    g.save(); g.beginPath(); g.rect(0, barra, l, a); g.clip(); g.drawImage(im, (l - w) / 2, barra + (a - barra - h) / 2, w, h); g.restore()
+    // Contorno: sem ele a foto escura some no fundo preto
+    g.strokeStyle = '#4a5160'; g.lineWidth = 6; g.beginPath(); g.roundRect(3, 3, l - 6, a - 6, 32); g.stroke()
+  })
+  t.generateMipmaps = true; t.minFilter = T.LinearMipmapLinearFilter
+  const m = new T.Mesh(geo, new T.ShaderMaterial({
+    transparent: true, depthTest: false, side: T.DoubleSide,
+    uniforms: { ...comum, mapa: { value: t }, c: { value: new T.Vector2() }, d: { value: new T.Vector2() } },
+    vertexShader: `varying vec2 v;uniform vec2 c,d;uniform float alt,larg,forca,lado;
+    void main(){v=uv;vec2 p=c+position.xy*d;
+      // k vai de 0 (longe da garrafa) a 1 (no gargalo), no lado para onde a página corre
+      float k=clamp((p.y*lado+alt*.42)/(alt*.9),0.,1.);
+      float f=forca*smoothstep(0.,1.,k);
+      float curva=smoothstep(0.,1.,f);
+      p.x=mix(p.x,p.x*.035,curva);
+      p.y+=lado*alt*.16*forca*k*k;
+      gl_Position=projectionMatrix*viewMatrix*vec4(p,0.,1.);}`,
+    fragmentShader: `varying vec2 v;uniform sampler2D mapa;void main(){gl_FragColor=texture2D(mapa,v);
+    #include <colorspace_fragment>
+    }`,
+  }))
+  m.frustumCulled = false; m.renderOrder = i; cena.add(m)
+  return { m, el: ul.children[i] }
+}))
+let antes = scrollY, vel = 0
+quadro(dt => {
+  vel = segue(vel, (scrollY - antes) / dt, 14, dt); antes = scrollY
+  const alvo = limita((Math.abs(vel) - 60) / 1700)
+  comum.forca.value = segue(comum.forca.value, alvo, alvo > comum.forca.value ? 9 : 4.5, dt)
+  if (Math.abs(vel) > 60) comum.lado.value = segue(comum.lado.value, Math.sign(vel), 12, dt)
+  comum.alt.value = innerHeight; comum.larg.value = innerWidth
+  for (const { m, el } of cards) {
+    const q = el.getBoundingClientRect()
+    m.visible = q.bottom > -innerHeight * .6 && q.top < innerHeight * 1.6
+    m.material.uniforms.c.value.set(q.left + q.width / 2 - innerWidth / 2, innerHeight / 2 - q.top - q.height / 2)
+    m.material.uniforms.d.value.set(q.width, q.height)
+  }
+  r.render(cena, cam)
+})
+</script>
+</body>
+</html>
